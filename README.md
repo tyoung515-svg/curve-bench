@@ -1,5 +1,7 @@
 # Curve Bench
 
+*A [Canopy Seed](https://canopyseeds.com) project.*
+
 An open monitor and bench tool for AMD Ryzen Zen 4 and Zen 5 processors on Windows.
 
 - **Monitor**: live CPU, per-core, memory, GPU, drive and board sensors, with a short history.
@@ -7,7 +9,36 @@ An open monitor and bench tool for AMD Ryzen Zen 4 and Zen 5 processors on Windo
 - **Bench runner**: built-in per-core tests, plus recipes that run external tools such as CoreCycler or Cinebench R23 and read their results.
 - **Error watch**: reads Windows event-log records (WHEA machine-check errors, unexpected shutdowns) and ties them to the test that was running.
 
+![Monitor: live sensors with min / avg / max, per-core clock vs effective clock, and a decoded WHEA error](docs/screenshots/monitor.png)
+
 **This preview is read-only.** It does not write to the SMU, the BIOS or any fan header. It shows what is set and what the CPU is doing; you still change settings in your BIOS.
+
+## What it does that other tools don't
+
+HWiNFO, Ryzen Master, ZenTimings, CoreCycler and OCCT each cover part of tuning a Ryzen. Curve Bench puts the pieces together, and adds a few things we have not found in any of them:
+
+- **Reads what your BIOS has saved, not only what the CPU is running.** Per-core Curve Optimizer, Curve Shaper and PBO limits come straight from the BIOS settings store and sit beside the live SMU values, so you can see at a glance whether the BIOS, Ryzen Master or another tool changed something.
+- **Errors tied to a core, a test and a profile.** A WHEA machine-check is decoded to the core and cache that raised it, and stored in a local ledger with the tuning profile it happened on. You get a history of which settings failed where, not just an error count.
+- **Knows which core was under test after a freeze.** Built-in tests write a flushed crumb before each step, so after a hard reboot the next boot can say which core and step were running.
+- **Clock stretching shown directly.** The per-core tile switches between reported clock, effective clock and the gap between them, and only judges the gap on cores that are actually loaded.
+- **One place for the whole loop:** monitor, read the settings, run a test (built-in or an approved external tool such as CoreCycler), catch the error, log it against the profile.
+- **Open source** (GPL-3.0), read-only in this preview.
+
+![Tune: per-core Curve Optimizer, Curve Shaper and PBO limits read from the BIOS, compared with live values](docs/screenshots/tune.png)
+
+## An agent to help (on the roadmap)
+
+The **Approve / Auto / YOLO** switch in the header is where an AI agent plugs in. The hooks are already in the design: recipes record who approved them, and every step is logged to the ledger. The agent itself is not in this preview.
+
+Curve Bench is complete without it. Everything works by hand, and people who know their way around Curve Optimizer will be fine on their own. The agent is for people who would rather not learn every setting: it proposes the next step, runs the test, reads the errors and explains what they mean.
+
+- **Approve:** it asks before every step.
+- **Auto:** it runs the steps inside a plan you approved, and asks for anything outside it.
+- **YOLO:** it runs without asking. For people who know what they are risking.
+
+Safety limits apply whatever the mode. When live tuning arrives, changes last only until the next reboot unless you commit them to the BIOS yourself.
+
+![Fan curves: fans are shown with their current speed; fan control is planned with a safety floor and handover to the BIOS](docs/screenshots/fan-curves.png)
 
 ## Status
 
@@ -72,4 +103,4 @@ None of these need administrator rights or touch hardware. A few tests need data
 
 ## Licence
 
-GPL-3.0-or-later, see `LICENSE`. Third-party components and their licences are listed in `THIRD_PARTY.md`. PawnIO is a separate program with its own terms; see `packaging/PAWNIO.md`.
+A [Canopy Seed](https://canopyseeds.com) project. GPL-3.0-or-later, see `LICENSE`. Third-party components and their licences are listed in `THIRD_PARTY.md`. PawnIO is a separate program with its own terms; see `packaging/PAWNIO.md`.
