@@ -1,0 +1,27 @@
+[
+ {
+  "id": "ev-20261129-whea-1",
+  "ts": "2026-11-29T18:40:00+07:00",
+  "level": "warn",
+  "kind": "whea_corrected",
+  "title": "Corrected machine check (WHEA 47)",
+  "core": 1,
+  "cpu": 2,
+  "bank": 0,
+  "bank_name": "LS (load/store)",
+  "status": "0x9C204000000D0175",
+  "detail": "Idle, 4 minutes after boot. Same signature repeated on C3-C6.",
+  "profile": "C3",
+  "source": "System/WHEA-Logger"
+ },
+ {
+  "id": "ev-20261130-kp41-2001",
+  "ts": "2026-11-30T20:13:54+07:00",
+  "level": "fail",
+  "kind": "unclean_shutdown",
+  "title": "Unclean shutdown found at boot (Kernel-Power 41)",
+  "detail": "Previous shutdown 20:01:27 unexpected (6008). Bugcheck 0, no dump, no WHEA in any channel. No catch test running.",
+  "profile": "C8",
+  "source": "System/Kernel-Power"
+ }
+]

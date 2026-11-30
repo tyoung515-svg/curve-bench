@@ -1,0 +1,48 @@
+[package]
+name = "benchd"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Curve Bench privileged helper: owns hardware access, enforces the v1 limits, serves the app's JSON-RPC"
+
+[lib]
+name = "benchd"
+path = "src/lib.rs"
+
+[[bin]]
+name = "benchd"
+path = "src/main.rs"
+
+# Test double that speaks the cb-bridge stdin/stdout protocol. Dev/test only; the installer does not ship it.
+# (Not under src/bin/: the repo .gitignore ignores every "bin/" folder.)
+[[bin]]
+name = "cb-fake-bridge"
+path = "src/fakebridge/main.rs"
+
+[dependencies]
+cb-types = { path = "../cb-types" }
+cb-bios = { path = "../bios" }
+cb-events = { path = "../events" }
+cb-ledger = { path = "../ledger" }
+cb-bench = { path = "../bench" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "io-std", "sync", "time", "process", "fs", "signal"] }
+async-trait = "0.1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+sha2 = "0.10"
+hex = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Threading",
+    "Win32_System_Registry",
+    "Win32_Storage_FileSystem",
+] }
+
+[dev-dependencies]
+tempfile = "3"

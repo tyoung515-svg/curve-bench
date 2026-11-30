@@ -1,0 +1,17 @@
+[package]
+name = "curve-bench-app"
+version = "0.1.0"
+description = "Curve Bench desktop app (Tauri 2 shell + React UI)"
+edition.workspace = true
+license.workspace = true
+default-run = "curve-bench-app"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["net", "io-util", "sync", "time", "rt", "macros"] }
+cb-types = { path = "../../crates/cb-types" }

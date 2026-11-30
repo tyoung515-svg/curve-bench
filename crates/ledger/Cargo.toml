@@ -1,0 +1,16 @@
+[package]
+name = "cb-ledger"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Curve Bench ledger: append-only SQLite store for runs, events and profiles, with import of the old JSON ledgers"
+
+[dependencies]
+cb-types = { path = "../cb-types" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.40", features = ["bundled"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+
+[dev-dependencies]
+tempfile = "3"

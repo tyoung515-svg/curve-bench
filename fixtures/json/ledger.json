@@ -1,0 +1,87 @@
+[
+ {
+  "id": "c9-catch-2021",
+  "kind": "run",
+  "ts": "2026-11-30T22:18:48+07:00",
+  "profile": "C9",
+  "data": {
+   "bench": "Catch test",
+   "result": "pass",
+   "note": "12 rounds over 16 cores, no freeze, no WHEA"
+  }
+ },
+ {
+  "id": "c8-freeze-2001",
+  "kind": "run",
+  "ts": "2026-11-30T20:01:27+07:00",
+  "profile": "C8",
+  "data": {
+   "bench": "Freeze",
+   "result": "fail",
+   "note": "Light load 38 min after S3 resume. KP41, no WHEA."
+  }
+ },
+ {
+  "id": "C9",
+  "kind": "profile",
+  "ts": "2026-11-30T20:13:00+07:00",
+  "profile": "C9",
+  "data": {
+   "parent": "C8",
+   "co": [
+    -26,
+    -26,
+    -26,
+    -26,
+    -25,
+    -25,
+    -25,
+    -25,
+    -21,
+    -22,
+    -22,
+    -21,
+    -24,
+    -24,
+    -21,
+    -21
+   ],
+   "pbo": {
+    "ppt_w": 225,
+    "tdc_a": 195,
+    "edc_a": 220,
+    "scalar": 7.0,
+    "tctl_max_c": 95,
+    "boost_override_mhz": 0
+   },
+   "shaper": [
+    [
+     20,
+     20,
+     10
+    ],
+    [
+     20,
+     20,
+     5
+    ],
+    [
+     20,
+     5,
+     3
+    ],
+    [
+     18,
+     0,
+     -2
+    ],
+    [
+     18,
+     -2,
+     -4
+    ]
+   ],
+   "status": "entered"
+  }
+ }
+]

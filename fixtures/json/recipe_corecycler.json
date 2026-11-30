@@ -1,0 +1,36 @@
+{
+ "id": "corecycler-screen-1iter",
+ "tool": "CoreCycler 0.11.0.3",
+ "launch": {
+  "exe": "powershell.exe",
+  "args": [
+   "-NoProfile",
+   "-ExecutionPolicy",
+   "Bypass",
+   "-File",
+   "script-corecycler.ps1"
+  ],
+  "cwd": "C:/Tools/CoreCycler/CoreCycler-v0.11.0.3",
+  "env": {
+   "DOTNET_ROLL_FORWARD": "Major"
+  }
+ },
+ "done": {
+  "log_glob": "logs/CoreCycler_*.log",
+  "pattern": "CoreCycler finished!"
+ },
+ "fail": {
+  "patterns": [
+   "ERROR",
+   "FATAL"
+  ],
+  "whea": true,
+  "unclean_shutdown": true
+ },
+ "result": {
+  "pattern": null
+ },
+ "timeout_min": 40,
+ "approved_by": "user",
+ "approved_at": "2026-11-29T20:58:00+07:00"
+}

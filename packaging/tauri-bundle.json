@@ -1,0 +1,17 @@
+{
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "resources": {
+      "../../target/installer-stage/benchd.exe": "benchd.exe",
+      "../../target/installer-stage/cb-bridge/*": "cb-bridge/",
+      "../../target/installer-stage/layouts/*": "layouts/"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "perMachine",
+        "installerHooks": "../../installer/nsis/hooks.nsh"
+      }
+    }
+  }
+}

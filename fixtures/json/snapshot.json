@@ -1,0 +1,579 @@
+{
+ "ts": "2026-11-30T22:19:00+07:00",
+ "readings": [
+  {
+   "id": "cpu.tctl",
+   "label": "CPU Tctl",
+   "group": "cpu",
+   "unit": "C",
+   "value": 52.4
+  },
+  {
+   "id": "cpu.ccd0.temp",
+   "label": "CCD0",
+   "group": "cpu",
+   "unit": "C",
+   "value": 53.8
+  },
+  {
+   "id": "cpu.ccd1.temp",
+   "label": "CCD1",
+   "group": "cpu",
+   "unit": "C",
+   "value": 50.3
+  },
+  {
+   "id": "cpu.package_power",
+   "label": "CPU package power",
+   "group": "cpu",
+   "unit": "W",
+   "value": 61.0
+  },
+  {
+   "id": "cpu.usage",
+   "label": "CPU usage",
+   "group": "cpu",
+   "unit": "%",
+   "value": 14.0
+  },
+  {
+   "id": "cpu.core.0.clock",
+   "label": "Core 0 clock",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 5450,
+   "core": 0
+  },
+  {
+   "id": "cpu.core.0.eff_clock",
+   "label": "Core 0 effective",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 3270,
+   "core": 0
+  },
+  {
+   "id": "cpu.core.0.usage",
+   "label": "Core 0 usage",
+   "group": "cores",
+   "unit": "%",
+   "value": 12.0,
+   "core": 0
+  },
+  {
+   "id": "cpu.core.1.clock",
+   "label": "Core 1 clock",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 5450,
+   "core": 1
+  },
+  {
+   "id": "cpu.core.1.eff_clock",
+   "label": "Core 1 effective",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 1907,
+   "core": 1
+  },
+  {
+   "id": "cpu.core.1.usage",
+   "label": "Core 1 usage",
+   "group": "cores",
+   "unit": "%",
+   "value": 13.0,
+   "core": 1
+  },
+  {
+   "id": "cpu.core.2.clock",
+   "label": "Core 2 clock",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 5100,
+   "core": 2
+  },
+  {
+   "id": "cpu.core.2.eff_clock",
+   "label": "Core 2 effective",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 1785,
+   "core": 2
+  },
+  {
+   "id": "cpu.core.2.usage",
+   "label": "Core 2 usage",
+   "group": "cores",
+   "unit": "%",
+   "value": 14.0,
+   "core": 2
+  },
+  {
+   "id": "cpu.core.3.clock",
+   "label": "Core 3 clock",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 5100,
+   "core": 3
+  },
+  {
+   "id": "cpu.core.3.eff_clock",
+   "label": "Core 3 effective",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 3060,
+   "core": 3
+  },
+  {
+   "id": "cpu.core.3.usage",
+   "label": "Core 3 usage",
+   "group": "cores",
+   "unit": "%",
+   "value": 15.0,
+   "core": 3
+  },
+  {
+   "id": "cpu.core.4.clock",
+   "label": "Core 4 clock",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 5100,
+   "core": 4
+  },
+  {
+   "id": "cpu.core.4.eff_clock",
+   "label": "Core 4 effective",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 1785,
+   "core": 4
+  },
+  {
+   "id": "cpu.core.4.usage",
+   "label": "Core 4 usage",
+   "group": "cores",
+   "unit": "%",
+   "value": 16.0,
+   "core": 4
+  },
+  {
+   "id": "cpu.core.5.clock",
+   "label": "Core 5 clock",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 5100,
+   "core": 5
+  },
+  {
+   "id": "cpu.core.5.eff_clock",
+   "label": "Core 5 effective",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 1785,
+   "core": 5
+  },
+  {
+   "id": "cpu.core.5.usage",
+   "label": "Core 5 usage",
+   "group": "cores",
+   "unit": "%",
+   "value": 17.0,
+   "core": 5
+  },
+  {
+   "id": "cpu.core.6.clock",
+   "label": "Core 6 clock",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 5100,
+   "core": 6
+  },
+  {
+   "id": "cpu.core.6.eff_clock",
+   "label": "Core 6 effective",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 3060,
+   "core": 6
+  },
+  {
+   "id": "cpu.core.6.usage",
+   "label": "Core 6 usage",
+   "group": "cores",
+   "unit": "%",
+   "value": 18.0,
+   "core": 6
+  },
+  {
+   "id": "cpu.core.7.clock",
+   "label": "Core 7 clock",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 5100,
+   "core": 7
+  },
+  {
+   "id": "cpu.core.7.eff_clock",
+   "label": "Core 7 effective",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 1785,
+   "core": 7
+  },
+  {
+   "id": "cpu.core.7.usage",
+   "label": "Core 7 usage",
+   "group": "cores",
+   "unit": "%",
+   "value": 19.0,
+   "core": 7
+  },
+  {
+   "id": "cpu.core.8.clock",
+   "label": "Core 8 clock",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 5100,
+   "core": 8
+  },
+  {
+   "id": "cpu.core.8.eff_clock",
+   "label": "Core 8 effective",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 1785,
+   "core": 8
+  },
+  {
+   "id": "cpu.core.8.usage",
+   "label": "Core 8 usage",
+   "group": "cores",
+   "unit": "%",
+   "value": 20.0,
+   "core": 8
+  },
+  {
+   "id": "cpu.core.9.clock",
+   "label": "Core 9 clock",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 5100,
+   "core": 9
+  },
+  {
+   "id": "cpu.core.9.eff_clock",
+   "label": "Core 9 effective",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 3060,
+   "core": 9
+  },
+  {
+   "id": "cpu.core.9.usage",
+   "label": "Core 9 usage",
+   "group": "cores",
+   "unit": "%",
+   "value": 21.0,
+   "core": 9
+  },
+  {
+   "id": "cpu.core.10.clock",
+   "label": "Core 10 clock",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 5100,
+   "core": 10
+  },
+  {
+   "id": "cpu.core.10.eff_clock",
+   "label": "Core 10 effective",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 1785,
+   "core": 10
+  },
+  {
+   "id": "cpu.core.10.usage",
+   "label": "Core 10 usage",
+   "group": "cores",
+   "unit": "%",
+   "value": 22.0,
+   "core": 10
+  },
+  {
+   "id": "cpu.core.11.clock",
+   "label": "Core 11 clock",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 5100,
+   "core": 11
+  },
+  {
+   "id": "cpu.core.11.eff_clock",
+   "label": "Core 11 effective",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 1785,
+   "core": 11
+  },
+  {
+   "id": "cpu.core.11.usage",
+   "label": "Core 11 usage",
+   "group": "cores",
+   "unit": "%",
+   "value": 23.0,
+   "core": 11
+  },
+  {
+   "id": "cpu.core.12.clock",
+   "label": "Core 12 clock",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 5100,
+   "core": 12
+  },
+  {
+   "id": "cpu.core.12.eff_clock",
+   "label": "Core 12 effective",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 3060,
+   "core": 12
+  },
+  {
+   "id": "cpu.core.12.usage",
+   "label": "Core 12 usage",
+   "group": "cores",
+   "unit": "%",
+   "value": 24.0,
+   "core": 12
+  },
+  {
+   "id": "cpu.core.13.clock",
+   "label": "Core 13 clock",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 5100,
+   "core": 13
+  },
+  {
+   "id": "cpu.core.13.eff_clock",
+   "label": "Core 13 effective",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 1785,
+   "core": 13
+  },
+  {
+   "id": "cpu.core.13.usage",
+   "label": "Core 13 usage",
+   "group": "cores",
+   "unit": "%",
+   "value": 25.0,
+   "core": 13
+  },
+  {
+   "id": "cpu.core.14.clock",
+   "label": "Core 14 clock",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 5100,
+   "core": 14
+  },
+  {
+   "id": "cpu.core.14.eff_clock",
+   "label": "Core 14 effective",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 1785,
+   "core": 14
+  },
+  {
+   "id": "cpu.core.14.usage",
+   "label": "Core 14 usage",
+   "group": "cores",
+   "unit": "%",
+   "value": 26.0,
+   "core": 14
+  },
+  {
+   "id": "cpu.core.15.clock",
+   "label": "Core 15 clock",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 5100,
+   "core": 15
+  },
+  {
+   "id": "cpu.core.15.eff_clock",
+   "label": "Core 15 effective",
+   "group": "cores",
+   "unit": "MHz",
+   "value": 3060,
+   "core": 15
+  },
+  {
+   "id": "cpu.core.15.usage",
+   "label": "Core 15 usage",
+   "group": "cores",
+   "unit": "%",
+   "value": 27.0,
+   "core": 15
+  },
+  {
+   "id": "cpu.vcore",
+   "label": "Vcore (SVI3)",
+   "group": "volt",
+   "unit": "V",
+   "value": 1.062
+  },
+  {
+   "id": "cpu.vid",
+   "label": "VID",
+   "group": "volt",
+   "unit": "V",
+   "value": 1.075
+  },
+  {
+   "id": "cpu.vsoc",
+   "label": "VDDCR_SOC",
+   "group": "volt",
+   "unit": "V",
+   "value": 1.2
+  },
+  {
+   "id": "cpu.vmisc",
+   "label": "VDD_MISC",
+   "group": "volt",
+   "unit": "V",
+   "value": 1.1
+  },
+  {
+   "id": "mem.dimm.A2.temp",
+   "label": "DIMM A2",
+   "group": "mem",
+   "unit": "C",
+   "value": 38.5
+  },
+  {
+   "id": "mem.dimm.B2.temp",
+   "label": "DIMM B2",
+   "group": "mem",
+   "unit": "C",
+   "value": 39.8
+  },
+  {
+   "id": "mem.ram.used",
+   "label": "RAM used",
+   "group": "mem",
+   "unit": "bytes",
+   "value": 19113000000
+  },
+  {
+   "id": "mem.ram.total",
+   "label": "RAM total",
+   "group": "mem",
+   "unit": "bytes",
+   "value": 67753000000
+  },
+  {
+   "id": "gpu.0.temp",
+   "label": "GPU",
+   "group": "gpu",
+   "unit": "C",
+   "value": 42.0
+  },
+  {
+   "id": "gpu.0.hotspot",
+   "label": "GPU hotspot",
+   "group": "gpu",
+   "unit": "C",
+   "value": 53.0
+  },
+  {
+   "id": "gpu.0.power",
+   "label": "GPU power",
+   "group": "gpu",
+   "unit": "W",
+   "value": 31.0
+  },
+  {
+   "id": "gpu.0.usage",
+   "label": "GPU usage",
+   "group": "gpu",
+   "unit": "%",
+   "value": 6.0
+  },
+  {
+   "id": "gpu.0.vram.used",
+   "label": "VRAM used",
+   "group": "gpu",
+   "unit": "bytes",
+   "value": 3328000000
+  },
+  {
+   "id": "gpu.0.vram.total",
+   "label": "VRAM total",
+   "group": "gpu",
+   "unit": "bytes",
+   "value": 17179869184
+  },
+  {
+   "id": "board.vrm.temp",
+   "label": "VRM",
+   "group": "board",
+   "unit": "C",
+   "value": 46.0
+  },
+  {
+   "id": "board.chipset.temp",
+   "label": "Chipset",
+   "group": "board",
+   "unit": "C",
+   "value": 52.0
+  },
+  {
+   "id": "fan.cpu.rpm",
+   "label": "CPU fan",
+   "group": "fans",
+   "unit": "rpm",
+   "value": 820
+  },
+  {
+   "id": "fan.pump.rpm",
+   "label": "Pump",
+   "group": "fans",
+   "unit": "rpm",
+   "value": 2400
+  },
+  {
+   "id": "fan.sys1.rpm",
+   "label": "Sys fan 1",
+   "group": "fans",
+   "unit": "rpm",
+   "value": 650
+  },
+  {
+   "id": "fan.sys2.rpm",
+   "label": "Sys fan 2",
+   "group": "fans",
+   "unit": "rpm",
+   "value": 640
+  },
+  {
+   "id": "drive.0.temp",
+   "label": "NVMe 0",
+   "group": "drives",
+   "unit": "C",
+   "value": 44.0
+  },
+  {
+   "id": "drive.1.temp",
+   "label": "NVMe 1",
+   "group": "drives",
+   "unit": "C",
+   "value": 39.0
+  }
+ ],
+ "_note": "values are illustrative except the sensor id scheme; GPU model and VRAM size unknown"
+}

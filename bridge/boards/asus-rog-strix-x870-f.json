@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "name": "ASUS ROG STRIX X870-F GAMING WIFI",
+  "match": {
+    "manufacturer": "ASUSTeK",
+    "models": [ "ROG STRIX X870-F GAMING WIFI" ]
+  },
+  "dimm_slots": [ "A1", "A2", "B1", "B2" ],
+  "notes": [
+    "Super I/O is Nuvoton NCT6701D (LibreHardwareMonitor 0.9.6 identifier /lpc/nct6701d/0). LHM has no friendly labels for this board, so every name is generic.",
+    "Fan and temperature assignments below come from comparing one LHM dump with HWiNFO, which knows this board, matching by value (2026-12-01). The two readings were not simultaneous, so only values that matched unambiguously are mapped.",
+    "Fan #2 (~887 rpm) = HWiNFO 'CPU'. Fan #7 (~3020 rpm) = HWiNFO 'AIO Pump'.",
+    "Fan #5 and Fan #6 (~760-808 rpm) = HWiNFO 'Chassis4' and 'Chassis 5'. WHICH of #5/#6 is header 4 and which is header 5 is NOT certain (both read ~the same); #5 -> cha4 and #6 -> cha5 is HWiNFO's order, unconfirmed. Swap the two 'fan.cha4' / 'fan.cha5' ids below if unplugging a fan shows the opposite.",
+    "Fan #1, #3 and #4 read 0 rpm (nothing plugged in) and are deliberately not listed: the bridge's generic rule reports an unlabelled header only after it has read above 0 rpm.",
+    "Temperature #2 (32 C) = HWiNFO 'Motherboard'. HWiNFO shows no VRM temperature on this board, so board.vrm.temp stays absent; HWiNFO's chipset temperature comes from 'AMD Chipset (xHCI)', not the Super I/O, and LHM has no equivalent, so board.chipset.temp stays absent too.",
+    "Temperature #1, #3 (3 C), #4, #5 (84 C) and #6 are unidentified and unmapped.",
+    "Voltages are NOT mapped on purpose (cpu.vsoc / cpu.vmisc / cpu.vddio stay absent). The Super I/O 'Vcore' is picked up by the built-in rule as cpu.vcore. Candidates for the others are listed in bridge/SENSOR-MAP.md.",
+    "dimm_slots: LHM numbers the DIMMs by SPD bus position (DIMM #1 and DIMM #3 are populated here). A1,A2,B1,B2 order makes them A2 and B2, the slots ASUS recommends for two modules. Not confirmed against HWiNFO."
+  ],
+  "sensors": [
+    { "hw_kind": "SuperIO", "hw_name": "Nuvoton NCT6701D", "type": "Fan",         "name": "Fan #2",        "id": "fan.cpu.rpm",   "label": "CPU fan" },
+    { "hw_kind": "SuperIO", "hw_name": "Nuvoton NCT6701D", "type": "Control",     "name": "Fan #2",        "id": "fan.cpu.duty",  "label": "CPU fan duty" },
+    { "hw_kind": "SuperIO", "hw_name": "Nuvoton NCT6701D", "type": "Fan",         "name": "Fan #5",        "id": "fan.cha4.rpm",  "label": "Chassis fan 4" },
+    { "hw_kind": "SuperIO", "hw_name": "Nuvoton NCT6701D", "type": "Control",     "name": "Fan #5",        "id": "fan.cha4.duty", "label": "Chassis fan 4 duty" },
+    { "hw_kind": "SuperIO", "hw_name": "Nuvoton NCT6701D", "type": "Fan",         "name": "Fan #6",        "id": "fan.cha5.rpm",  "label": "Chassis fan 5" },
+    { "hw_kind": "SuperIO", "hw_name": "Nuvoton NCT6701D", "type": "Control",     "name": "Fan #6",        "id": "fan.cha5.duty", "label": "Chassis fan 5 duty" },
+    { "hw_kind": "SuperIO", "hw_name": "Nuvoton NCT6701D", "type": "Fan",         "name": "Fan #7",        "id": "fan.pump.rpm",  "label": "AIO pump" },
+    { "hw_kind": "SuperIO", "hw_name": "Nuvoton NCT6701D", "type": "Control",     "name": "Fan #7",        "id": "fan.pump.duty", "label": "AIO pump duty" },
+    { "hw_kind": "SuperIO", "hw_name": "Nuvoton NCT6701D", "type": "Temperature", "name": "Temperature #2", "id": "board.mb.temp", "label": "Motherboard" }
+  ]
+}

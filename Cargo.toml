@@ -1,0 +1,8 @@
+[workspace]
+resolver = "2"
+# bridge/ is C# and is not part of the workspace.
+members = ["crates/cb-types", "crates/benchd", "crates/bios", "crates/events", "crates/ledger", "crates/bench", "app/src-tauri"]
+
+[workspace.package]
+edition = "2021"
+license = "GPL-3.0-or-later"

@@ -1,0 +1,2 @@
+# systemd-sysusers(5): the group allowed to talk to benchd on Linux.
+g curvebench - -

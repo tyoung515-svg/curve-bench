@@ -1,0 +1,197 @@
+{
+ "read_at": "2026-11-30T22:25:33+07:00",
+ "bios_version": "1804",
+ "var": "VARSTORE_OCMR_SETTINGS_NAME",
+ "guid": "A3A3B874-7636-4182-BA1E-F52C584494E3",
+ "layout": "asus-ocmr/1804",
+ "co_mode": "Per Core",
+ "co": [
+  -26,
+  -26,
+  -26,
+  -26,
+  -25,
+  -25,
+  -25,
+  -25,
+  -21,
+  -22,
+  -22,
+  -21,
+  -24,
+  -24,
+  -21,
+  -21
+ ],
+ "pbo": {
+  "ppt_w": 225,
+  "tdc_a": 195,
+  "edc_a": 220,
+  "scalar": 7.0,
+  "tctl_max_c": 95,
+  "boost_override_mhz": 0
+ },
+ "shaper": [
+  [
+   {
+    "state": "enabled",
+    "value": 20
+   },
+   {
+    "state": "enabled",
+    "value": 20
+   },
+   {
+    "state": "enabled",
+    "value": 10
+   }
+  ],
+  [
+   {
+    "state": "enabled",
+    "value": 20
+   },
+   {
+    "state": "enabled",
+    "value": 20
+   },
+   {
+    "state": "enabled",
+    "value": 5
+   }
+  ],
+  [
+   {
+    "state": "enabled",
+    "value": 20
+   },
+   {
+    "state": "enabled",
+    "value": 5
+   },
+   {
+    "state": "enabled",
+    "value": 3
+   }
+  ],
+  [
+   {
+    "state": "enabled",
+    "value": 18
+   },
+   {
+    "state": "enabled",
+    "value": 0
+   },
+   {
+    "state": "enabled",
+    "value": -2
+   }
+  ],
+  [
+   {
+    "state": "enabled",
+    "value": 18
+   },
+   {
+    "state": "enabled",
+    "value": -2
+   },
+   {
+    "state": "enabled",
+    "value": -4
+   }
+  ]
+ ],
+ "settings": [
+  {
+   "form": "Precision Boost Overdrive",
+   "prompt": "PPT Limit",
+   "text": "225",
+   "raw": 226,
+   "offset": 1135,
+   "verified": true
+  },
+  {
+   "form": "Precision Boost Overdrive",
+   "prompt": "TDC Limit",
+   "text": "195",
+   "raw": 196,
+   "offset": 1139,
+   "verified": true
+  },
+  {
+   "form": "Precision Boost Overdrive",
+   "prompt": "EDC Limit",
+   "text": "220",
+   "raw": 221,
+   "offset": 1143,
+   "verified": true
+  },
+  {
+   "form": "Precision Boost Overdrive",
+   "prompt": "Customized Precision Boost Overdrive Scalar",
+   "text": "7X",
+   "raw": 700,
+   "offset": 1157,
+   "verified": false
+  },
+  {
+   "form": "Advanced Memory Voltages",
+   "prompt": "Memory VDD Voltage",
+   "text": "1.25000",
+   "raw": 91,
+   "offset": 2070,
+   "verified": false
+  },
+  {
+   "form": "Advanced Memory Voltages",
+   "prompt": "Memory VDDQ Voltage",
+   "text": "1.25000",
+   "raw": 91,
+   "offset": 2072,
+   "verified": false
+  },
+  {
+   "form": "DRAM Timing Control",
+   "prompt": "Tcl",
+   "text": "40",
+   "raw": 40,
+   "offset": 2152,
+   "verified": false
+  },
+  {
+   "form": "DRAM Timing Control",
+   "prompt": "Refresh Interval",
+   "text": "Auto",
+   "raw": 0,
+   "offset": 2166,
+   "verified": false
+  },
+  {
+   "form": "DIGI + VRM",
+   "prompt": "CPU Load-line Calibration",
+   "text": "Auto",
+   "raw": 0,
+   "offset": 2343,
+   "verified": false
+  },
+  {
+   "form": "Ai Tweaker",
+   "prompt": "FCLK Frequency",
+   "text": "Auto",
+   "raw": 0,
+   "offset": 2145,
+   "verified": false
+  },
+  {
+   "form": "DRAM Timing Control",
+   "prompt": "Mem Over Clock Fail Count",
+   "text": "0",
+   "raw": 0,
+   "offset": 2207,
+   "verified": false
+  }
+ ],
+ "_note": "co and shaper verified against the live SMU read and the BIOS screen; settings marked verified:false are decoded but not yet checked against a BIOS photo"
+}

@@ -1,0 +1,41 @@
+13:22:49.809 START profile=C8-smoke cores=8 rounds=1 sensors=True
+13:22:49.850 round=1 core=8 phase=full sec=1 vid=1.13 eff=46.248 tctl=49.875 vdd=1.0466
+13:22:50.805 round=1 core=8 phase=full sec=2 vid=1.13 eff=46.248 tctl=49.875 vdd=1.0466
+13:22:51.762 round=1 core=8 phase=full sec=3 vid=1.245 eff=3988 tctl=49.875 vdd=1.1957
+13:22:52.720 round=1 core=8 phase=full sec=4 vid=1.245 eff=3988 tctl=49.875 vdd=1.1957
+13:22:53.674 round=1 core=8 phase=full sec=5 vid=1.245 eff=5445.3 tctl=51.125 vdd=1.2469
+13:22:54.630 round=1 core=8 phase=full sec=6 vid=1.245 eff=5445.3 tctl=51.125 vdd=1.2469
+13:22:55.587 round=1 core=8 phase=full sec=7 vid=1.245 eff=5454.2 tctl=50.75 vdd=1.2461
+13:22:56.548 round=1 core=8 phase=full sec=8 vid=1.245 eff=5454.2 tctl=50.75 vdd=1.2461
+13:22:57.504 round=1 core=8 phase=burst sec=1 vid=1.245 eff=5436 tctl=50.5 vdd=1.2461
+13:22:58.459 round=1 core=8 phase=burst sec=2 vid=1.245 eff=5436 tctl=50.5 vdd=1.2461
+13:22:59.414 round=1 core=8 phase=burst sec=3 vid=1.24 eff=1762.8 tctl=50.125 vdd=1.1084
+13:23:00.369 round=1 core=8 phase=burst sec=4 vid=1.24 eff=1762.8 tctl=50.125 vdd=1.1084
+13:23:01.322 round=1 core=8 phase=burst sec=5 vid=1.24 eff=1762.8 tctl=50.125 vdd=1.1084
+13:23:02.276 round=1 core=8 phase=burst sec=6 vid=1.245 eff=1334.6 tctl=49.625 vdd=1.0498
+13:23:03.230 round=1 core=8 phase=burst sec=7 vid=1.245 eff=1334.6 tctl=49.625 vdd=1.0498
+13:23:04.186 round=1 core=8 phase=burst sec=8 vid=0.975 eff=1332.5 tctl=49.375 vdd=1.0645
+13:23:05.139 round=1 core=8 phase=burst sec=9 vid=0.975 eff=1332.5 tctl=49.375 vdd=1.0645
+13:23:06.107 round=1 core=8 phase=burst sec=10 vid=1.265 eff=1325.1 tctl=49.75 vdd=1.1708
+13:23:07.075 round=1 core=8 phase=burst sec=11 vid=1.265 eff=1325.1 tctl=49.75 vdd=1.1708
+13:23:08.030 round=1 core=8 phase=burst sec=12 vid=1.11 eff=1316 tctl=49.875 vdd=1.1641
+13:23:08.998 round=1 core=8 phase=burst sec=13 vid=1.11 eff=1316 tctl=49.875 vdd=1.1641
+13:23:09.965 round=1 core=8 phase=burst sec=14 vid=0.975 eff=1324.4 tctl=49.625 vdd=1.0847
+13:23:10.919 round=1 core=8 phase=burst sec=15 vid=0.975 eff=1324.4 tctl=49.625 vdd=1.0847
+13:23:11.888 round=1 core=8 phase=burst sec=16 vid=1.115 eff=1335.8 tctl=49.75 vdd=1.1224
+13:23:12.922 round=1 core=8 phase=tick sec=1 vid=1.115 eff=1335.8 tctl=49.75 vdd=1.1224
+13:23:13.878 round=1 core=8 phase=tick sec=2 vid=1.12 eff=1052.8 tctl=49.625 vdd=1.1313
+13:23:14.834 round=1 core=8 phase=tick sec=3 vid=1.12 eff=1052.8 tctl=49.625 vdd=1.1313
+13:23:15.790 round=1 core=8 phase=tick sec=4 vid=1.2 eff=254.95 tctl=49.5 vdd=1.0526
+13:23:16.745 round=1 core=8 phase=tick sec=5 vid=1.2 eff=254.95 tctl=49.5 vdd=1.0526
+13:23:17.701 round=1 core=8 phase=tick sec=6 vid=1.145 eff=254.43 tctl=49.375 vdd=1.0679
+13:23:18.668 round=1 core=8 phase=tick sec=7 vid=1.145 eff=254.43 tctl=49.375 vdd=1.0679
+13:23:19.622 round=1 core=8 phase=tick sec=8 vid=1.13 eff=246.61 tctl=49.375 vdd=1.0764
+13:23:20.629 round=1 core=8 phase=rest sec=1 vid=1.13 eff=246.61 tctl=49.375 vdd=1.0764
+13:23:21.583 round=1 core=8 phase=rest sec=2 vid=0.975 eff=161.21 tctl=49.25 vdd=1.04
+13:23:22.539 round=1 core=8 phase=rest sec=3 vid=0.975 eff=161.21 tctl=49.25 vdd=1.04
+13:23:23.494 round=1 core=8 phase=rest sec=4 vid=0.98 eff=8.5959 tctl=49.25 vdd=1.0658
+13:23:24.449 round=1 core=8 phase=rest sec=5 vid=0.98 eff=8.5959 tctl=49.25 vdd=1.0658
+13:23:25.404 round=1 core=8 phase=rest sec=6 vid=0.98 eff=8.5959 tctl=49.25 vdd=1.0658
+13:23:26.354 round=1 complete
+13:23:26.356  DONE all rounds finished, no freeze

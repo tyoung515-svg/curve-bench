@@ -1,0 +1,11 @@
+13:23:37.890 START profile=C8 cores=8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7 rounds=4 sensors=True
+13:23:37.917 round=1 core=8 phase=full sec=1 vid=1.245 eff=17.233 tctl=51.625 vdd=1.1199
+13:23:38.872 round=1 core=8 phase=full sec=2 vid=1.245 eff=17.233 tctl=51.625 vdd=1.1199
+14:02:29.155 round=4 core=7 phase=tick sec=7 vid=1.105 eff=246.64 tctl=48.75 vdd=1.0614
+14:02:30.127 round=4 core=7 phase=tick sec=8 vid=1.1 eff=249.32 tctl=48.75 vdd=1.0496
+14:02:31.181 round=4 core=7 phase=rest sec=1 vid=1.1 eff=249.32 tctl=48.75 vdd=1.0496
+14:02:32.136 round=4 core=7 phase=rest sec=2 vid=0.975 eff=219.29 tctl=48.75 vdd=1.0455
+14:02:33.092 round=4 core=7 phase=rest sec=3 vid=0.975 eff=219.29 tctl=48.75 vdd=1.0455
+14:02:34.061 round=4 core=7 phase=rest sec=4 vid=0.97 eff=10.082 tctl=48.625 vdd=1.0383
+14:02:35.029 round=4 core=7 phase=rest sec=5 vid=0.97 eff=10.082 tctl=48.625 vdd=1.0383
+14:02:35.986 round=4 core=7 phase=rest sec=6 vid=0.97 eff=11.966 tctl=48.625 vdd=1.03

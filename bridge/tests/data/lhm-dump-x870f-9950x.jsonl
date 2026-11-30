@@ -1,0 +1,308 @@
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Fan #1","type":"Control","id":"/lpc/nct6701d/0/control/0","index":0,"value":70.98039245605469}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Fan #2","type":"Control","id":"/lpc/nct6701d/0/control/1","index":1,"value":41.17647171020508}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Fan #3","type":"Control","id":"/lpc/nct6701d/0/control/2","index":2,"value":70.98039245605469}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Fan #4","type":"Control","id":"/lpc/nct6701d/0/control/3","index":3,"value":70.98039245605469}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Fan #5","type":"Control","id":"/lpc/nct6701d/0/control/4","index":4,"value":41.17647171020508}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Fan #6","type":"Control","id":"/lpc/nct6701d/0/control/5","index":5,"value":41.17647171020508}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Fan #7","type":"Control","id":"/lpc/nct6701d/0/control/6","index":6,"value":100}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Vcore","type":"Voltage","id":"/lpc/nct6701d/0/voltage/0","index":0,"value":1.1120001077651978}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Voltage #2","type":"Voltage","id":"/lpc/nct6701d/0/voltage/1","index":1,"value":0.9920000433921814}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"AVCC","type":"Voltage","id":"/lpc/nct6701d/0/voltage/2","index":2,"value":3.376000165939331}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"+3.3V","type":"Voltage","id":"/lpc/nct6701d/0/voltage/3","index":3,"value":3.3440001010894775}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Voltage #5","type":"Voltage","id":"/lpc/nct6701d/0/voltage/4","index":4,"value":1}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Voltage #6","type":"Voltage","id":"/lpc/nct6701d/0/voltage/5","index":5,"value":0.9920000433921814}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Voltage #7","type":"Voltage","id":"/lpc/nct6701d/0/voltage/6","index":6,"value":1.0640000104904175}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"+3V Standby","type":"Voltage","id":"/lpc/nct6701d/0/voltage/7","index":7,"value":3.376000165939331}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"CMOS Battery","type":"Voltage","id":"/lpc/nct6701d/0/voltage/8","index":8,"value":3.248000144958496}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"CPU Termination","type":"Voltage","id":"/lpc/nct6701d/0/voltage/9","index":9,"value":1.6720000505447388}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Voltage #11","type":"Voltage","id":"/lpc/nct6701d/0/voltage/10","index":10,"value":0.527999997138977}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Voltage #12","type":"Voltage","id":"/lpc/nct6701d/0/voltage/11","index":11,"value":0.15200001001358032}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Voltage #13","type":"Voltage","id":"/lpc/nct6701d/0/voltage/12","index":12,"value":1.8320001363754272}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Voltage #14","type":"Voltage","id":"/lpc/nct6701d/0/voltage/13","index":13,"value":1.1360000371932983}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Voltage #15","type":"Voltage","id":"/lpc/nct6701d/0/voltage/14","index":14,"value":1.2320001125335693}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Temperature #1","type":"Temperature","id":"/lpc/nct6701d/0/temperature/1","index":1,"value":41}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Temperature #2","type":"Temperature","id":"/lpc/nct6701d/0/temperature/2","index":2,"value":32}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Temperature #3","type":"Temperature","id":"/lpc/nct6701d/0/temperature/3","index":3,"value":3}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Temperature #4","type":"Temperature","id":"/lpc/nct6701d/0/temperature/4","index":4,"value":23}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Temperature #5","type":"Temperature","id":"/lpc/nct6701d/0/temperature/5","index":5,"value":84}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Temperature #6","type":"Temperature","id":"/lpc/nct6701d/0/temperature/6","index":6,"value":14}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Fan #1","type":"Fan","id":"/lpc/nct6701d/0/fan/0","index":0,"value":0}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Fan #2","type":"Fan","id":"/lpc/nct6701d/0/fan/1","index":1,"value":887.573974609375}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Fan #3","type":"Fan","id":"/lpc/nct6701d/0/fan/2","index":2,"value":0}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Fan #4","type":"Fan","id":"/lpc/nct6701d/0/fan/3","index":3,"value":0}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Fan #5","type":"Fan","id":"/lpc/nct6701d/0/fan/4","index":4,"value":806.9336547851562}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Fan #6","type":"Fan","id":"/lpc/nct6701d/0/fan/5","index":5,"value":808.3832397460938}
+{"hw_kind":"SuperIO","hw_name":"Nuvoton NCT6701D","hw_id":"/lpc/nct6701d/0","name":"Fan #7","type":"Fan","id":"/lpc/nct6701d/0/fan/6","index":6,"value":3020.13427734375}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #1","type":"Load","id":"/amdcpu/0/load/2","index":2,"value":15.850000381469727}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #2","type":"Load","id":"/amdcpu/0/load/3","index":3,"value":14.210000038146973}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #3","type":"Load","id":"/amdcpu/0/load/4","index":4,"value":4.920000076293945}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #4","type":"Load","id":"/amdcpu/0/load/5","index":5,"value":14.75}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #5","type":"Load","id":"/amdcpu/0/load/6","index":6,"value":1.6399999856948853}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #6","type":"Load","id":"/amdcpu/0/load/7","index":7,"value":0.5400000214576721}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #7","type":"Load","id":"/amdcpu/0/load/8","index":8,"value":0}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #8","type":"Load","id":"/amdcpu/0/load/9","index":9,"value":0}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #9","type":"Load","id":"/amdcpu/0/load/10","index":10,"value":2.7300000190734863}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #10","type":"Load","id":"/amdcpu/0/load/11","index":11,"value":3.2799999713897705}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #11","type":"Load","id":"/amdcpu/0/load/12","index":12,"value":1.6299999952316284}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #12","type":"Load","id":"/amdcpu/0/load/13","index":13,"value":0.550000011920929}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #13","type":"Load","id":"/amdcpu/0/load/14","index":14,"value":0}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #14","type":"Load","id":"/amdcpu/0/load/15","index":15,"value":1.090000033378601}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #15","type":"Load","id":"/amdcpu/0/load/16","index":16,"value":0}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #16","type":"Load","id":"/amdcpu/0/load/17","index":17,"value":0}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #17","type":"Load","id":"/amdcpu/0/load/18","index":18,"value":0.550000011920929}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #18","type":"Load","id":"/amdcpu/0/load/19","index":19,"value":0.550000011920929}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #19","type":"Load","id":"/amdcpu/0/load/20","index":20,"value":0}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #20","type":"Load","id":"/amdcpu/0/load/21","index":21,"value":0}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #21","type":"Load","id":"/amdcpu/0/load/22","index":22,"value":0}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #22","type":"Load","id":"/amdcpu/0/load/23","index":23,"value":0}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #23","type":"Load","id":"/amdcpu/0/load/24","index":24,"value":0}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #24","type":"Load","id":"/amdcpu/0/load/25","index":25,"value":0}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #25","type":"Load","id":"/amdcpu/0/load/26","index":26,"value":0.550000011920929}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #26","type":"Load","id":"/amdcpu/0/load/27","index":27,"value":0}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #27","type":"Load","id":"/amdcpu/0/load/28","index":28,"value":0}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #28","type":"Load","id":"/amdcpu/0/load/29","index":29,"value":0}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #29","type":"Load","id":"/amdcpu/0/load/30","index":30,"value":0}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #30","type":"Load","id":"/amdcpu/0/load/31","index":31,"value":0}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #31","type":"Load","id":"/amdcpu/0/load/32","index":32,"value":0}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core #32","type":"Load","id":"/amdcpu/0/load/33","index":33,"value":0}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Total","type":"Load","id":"/amdcpu/0/load/0","index":0,"value":1.9600000381469727}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CPU Core Max","type":"Load","id":"/amdcpu/0/load/1","index":1,"value":15.850000381469727}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Package","type":"Power","id":"/amdcpu/0/power/0","index":0,"value":26.127351760864258}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Cores (Average)","type":"Clock","id":"/amdcpu/0/clock/1","index":1,"value":5212}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Cores (Average Effective)","type":"Clock","id":"/amdcpu/0/clock/2","index":2,"value":153}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #1","type":"Clock","id":"/amdcpu/0/clock/3","index":3,"value":5725}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #1 (Effective)","type":"Clock","id":"/amdcpu/0/clock/4","index":4,"value":962.5}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #1","type":"Factor","id":"/amdcpu/0/factor/0","index":0,"value":57.250755310058594}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #1 (SMU)","type":"Power","id":"/amdcpu/0/power/1","index":1,"value":2.199481725692749}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #1 VID","type":"Voltage","id":"/amdcpu/0/voltage/2","index":2,"value":0.3062500059604645}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #2","type":"Clock","id":"/amdcpu/0/clock/5","index":5,"value":5725}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #2 (Effective)","type":"Clock","id":"/amdcpu/0/clock/6","index":6,"value":765}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #2","type":"Factor","id":"/amdcpu/0/factor/1","index":1,"value":57.250755310058594}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #2 (SMU)","type":"Power","id":"/amdcpu/0/power/2","index":2,"value":2.042619228363037}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #2 VID","type":"Voltage","id":"/amdcpu/0/voltage/3","index":3,"value":0.2750000059604645}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #3","type":"Clock","id":"/amdcpu/0/clock/7","index":7,"value":5725}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #3 (Effective)","type":"Clock","id":"/amdcpu/0/clock/8","index":8,"value":148}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #3","type":"Factor","id":"/amdcpu/0/factor/2","index":2,"value":57.250755310058594}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #3 (SMU)","type":"Power","id":"/amdcpu/0/power/3","index":3,"value":0.436789333820343}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #3 VID","type":"Voltage","id":"/amdcpu/0/voltage/4","index":4,"value":0.2750000059604645}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #4","type":"Clock","id":"/amdcpu/0/clock/9","index":9,"value":5632}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #4 (Effective)","type":"Clock","id":"/amdcpu/0/clock/10","index":10,"value":76.5}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #4","type":"Factor","id":"/amdcpu/0/factor/3","index":3,"value":57.250755310058594}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #4 (SMU)","type":"Power","id":"/amdcpu/0/power/4","index":4,"value":0.21199706196784973}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #4 VID","type":"Voltage","id":"/amdcpu/0/voltage/5","index":5,"value":0.30000001192092896}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #5","type":"Clock","id":"/amdcpu/0/clock/11","index":11,"value":5725}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #5 (Effective)","type":"Clock","id":"/amdcpu/0/clock/12","index":12,"value":155.5}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #5","type":"Factor","id":"/amdcpu/0/factor/4","index":4,"value":57.250755310058594}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #5 (SMU)","type":"Power","id":"/amdcpu/0/power/5","index":5,"value":0.5175756216049194}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #5 VID","type":"Voltage","id":"/amdcpu/0/voltage/6","index":6,"value":0.30000001192092896}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #6","type":"Clock","id":"/amdcpu/0/clock/13","index":13,"value":5624}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #6 (Effective)","type":"Clock","id":"/amdcpu/0/clock/14","index":14,"value":62}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #6","type":"Factor","id":"/amdcpu/0/factor/5","index":5,"value":57.250755310058594}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #6 (SMU)","type":"Power","id":"/amdcpu/0/power/6","index":6,"value":0.15456004440784454}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #6 VID","type":"Voltage","id":"/amdcpu/0/voltage/7","index":7,"value":0.30000001192092896}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #7","type":"Clock","id":"/amdcpu/0/clock/15","index":15,"value":4855}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #7 (Effective)","type":"Clock","id":"/amdcpu/0/clock/16","index":16,"value":39.5}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #7","type":"Factor","id":"/amdcpu/0/factor/6","index":6,"value":57.250755310058594}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #7 (SMU)","type":"Power","id":"/amdcpu/0/power/7","index":7,"value":0.1100691705942154}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #7 VID","type":"Voltage","id":"/amdcpu/0/voltage/8","index":8,"value":0.30000001192092896}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #8","type":"Clock","id":"/amdcpu/0/clock/17","index":17,"value":5258}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #8 (Effective)","type":"Clock","id":"/amdcpu/0/clock/18","index":18,"value":41}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #8","type":"Factor","id":"/amdcpu/0/factor/7","index":7,"value":57.250755310058594}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #8 (SMU)","type":"Power","id":"/amdcpu/0/power/8","index":8,"value":0.11808755248785019}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #8 VID","type":"Voltage","id":"/amdcpu/0/voltage/9","index":9,"value":0.3062500059604645}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #9","type":"Clock","id":"/amdcpu/0/clock/19","index":19,"value":4880}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #9 (Effective)","type":"Clock","id":"/amdcpu/0/clock/20","index":20,"value":23}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #9","type":"Factor","id":"/amdcpu/0/factor/8","index":8,"value":54.5007209777832}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #9 (SMU)","type":"Power","id":"/amdcpu/0/power/9","index":9,"value":0.045651599764823914}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #9 VID","type":"Voltage","id":"/amdcpu/0/voltage/10","index":10,"value":0.3062500059604645}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #10","type":"Clock","id":"/amdcpu/0/clock/21","index":21,"value":4858}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #10 (Effective)","type":"Clock","id":"/amdcpu/0/clock/22","index":22,"value":23}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #10","type":"Factor","id":"/amdcpu/0/factor/9","index":9,"value":54.5007209777832}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #10 (SMU)","type":"Power","id":"/amdcpu/0/power/10","index":10,"value":0.04757826030254364}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #10 VID","type":"Voltage","id":"/amdcpu/0/voltage/11","index":11,"value":0.3062500059604645}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #11","type":"Clock","id":"/amdcpu/0/clock/23","index":23,"value":4620}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #11 (Effective)","type":"Clock","id":"/amdcpu/0/clock/24","index":24,"value":17}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #11","type":"Factor","id":"/amdcpu/0/factor/10","index":10,"value":54.5007209777832}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #11 (SMU)","type":"Power","id":"/amdcpu/0/power/11","index":11,"value":0.04291664808988571}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #11 VID","type":"Voltage","id":"/amdcpu/0/voltage/12","index":12,"value":0.3062500059604645}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #12","type":"Clock","id":"/amdcpu/0/clock/25","index":25,"value":4512}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #12 (Effective)","type":"Clock","id":"/amdcpu/0/clock/26","index":26,"value":10.5}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #12","type":"Factor","id":"/amdcpu/0/factor/11","index":11,"value":54.5007209777832}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #12 (SMU)","type":"Power","id":"/amdcpu/0/power/12","index":12,"value":0.03243046998977661}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #12 VID","type":"Voltage","id":"/amdcpu/0/voltage/13","index":13,"value":0.3062500059604645}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #13","type":"Clock","id":"/amdcpu/0/clock/27","index":27,"value":5450}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #13 (Effective)","type":"Clock","id":"/amdcpu/0/clock/28","index":28,"value":45}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #13","type":"Factor","id":"/amdcpu/0/factor/12","index":12,"value":54.5007209777832}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #13 (SMU)","type":"Power","id":"/amdcpu/0/power/13","index":13,"value":0.09761955589056015}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #13 VID","type":"Voltage","id":"/amdcpu/0/voltage/14","index":14,"value":0.3062500059604645}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #14","type":"Clock","id":"/amdcpu/0/clock/29","index":29,"value":5115}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #14 (Effective)","type":"Clock","id":"/amdcpu/0/clock/30","index":30,"value":31}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #14","type":"Factor","id":"/amdcpu/0/factor/13","index":13,"value":54.5007209777832}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #14 (SMU)","type":"Power","id":"/amdcpu/0/power/14","index":14,"value":0.06293821334838867}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #14 VID","type":"Voltage","id":"/amdcpu/0/voltage/15","index":15,"value":0.3062500059604645}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #15","type":"Clock","id":"/amdcpu/0/clock/31","index":31,"value":4667}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #15 (Effective)","type":"Clock","id":"/amdcpu/0/clock/32","index":32,"value":14}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #15","type":"Factor","id":"/amdcpu/0/factor/14","index":14,"value":54.5007209777832}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #15 (SMU)","type":"Power","id":"/amdcpu/0/power/15","index":15,"value":0.039194632321596146}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #15 VID","type":"Voltage","id":"/amdcpu/0/voltage/16","index":16,"value":0.3062500059604645}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #16","type":"Clock","id":"/amdcpu/0/clock/33","index":33,"value":5013}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #16 (Effective)","type":"Clock","id":"/amdcpu/0/clock/34","index":34,"value":35.5}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #16","type":"Factor","id":"/amdcpu/0/factor/15","index":15,"value":54.5007209777832}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #16 (SMU)","type":"Power","id":"/amdcpu/0/power/16","index":16,"value":0.06277944147586823}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core #16 VID","type":"Voltage","id":"/amdcpu/0/voltage/17","index":17,"value":0.3062500059604645}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Core (Tctl/Tdie)","type":"Temperature","id":"/amdcpu/0/temperature/2","index":2,"value":58.00000762939453}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CCD1 (Tdie)","type":"Temperature","id":"/amdcpu/0/temperature/3","index":3,"value":51.500003814697266}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CCD2 (Tdie)","type":"Temperature","id":"/amdcpu/0/temperature/4","index":4,"value":38.375}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CCDs Max (Tdie)","type":"Temperature","id":"/amdcpu/0/temperature/5","index":5,"value":51.500003814697266}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"CCDs Average (Tdie)","type":"Temperature","id":"/amdcpu/0/temperature/6","index":6,"value":44.9375}
+{"hw_kind":"Cpu","hw_name":"AMD Ryzen 9 9950X","hw_id":"/amdcpu/0","name":"Bus Speed","type":"Clock","id":"/amdcpu/0/clock/0","index":0,"value":99.9986801147461}
+{"hw_kind":"Memory","hw_name":"Virtual Memory","hw_id":"/vram","name":"Memory Used","type":"Data","id":"/vram/data/2","index":2,"value":40.36163330078125}
+{"hw_kind":"Memory","hw_name":"Virtual Memory","hw_id":"/vram","name":"Memory Available","type":"Data","id":"/vram/data/3","index":3,"value":27.533077239990234}
+{"hw_kind":"Memory","hw_name":"Virtual Memory","hw_id":"/vram","name":"Memory","type":"Load","id":"/vram/load/1","index":1,"value":59.44739532470703}
+{"hw_kind":"Memory","hw_name":"Total Memory","hw_id":"/ram","name":"Memory Used","type":"Data","id":"/ram/data/0","index":0,"value":24.43765640258789}
+{"hw_kind":"Memory","hw_name":"Total Memory","hw_id":"/ram","name":"Memory Available","type":"Data","id":"/ram/data/1","index":1,"value":37.207054138183594}
+{"hw_kind":"Memory","hw_name":"Total Memory","hw_id":"/ram","name":"Memory","type":"Load","id":"/ram/load/0","index":0,"value":39.64274978637695}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"DIMM #1","type":"Temperature","id":"/memory/dimm/1/temperature/0","index":0,"value":41.25}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"Temperature Sensor Resolution","type":"Temperature","id":"/memory/dimm/1/temperature/1","index":1,"value":0.25}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"Thermal Sensor Low Limit","type":"Temperature","id":"/memory/dimm/1/temperature/2","index":2,"value":0}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"Thermal Sensor High Limit","type":"Temperature","id":"/memory/dimm/1/temperature/3","index":3,"value":55}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"Thermal Sensor Critical Low Limit","type":"Temperature","id":"/memory/dimm/1/temperature/4","index":4,"value":0}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"Thermal Sensor Critical High Limit","type":"Temperature","id":"/memory/dimm/1/temperature/5","index":5,"value":85}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"tCKAVGmin (Minimum Cycle Time)","type":"Timing","id":"/memory/dimm/1/timing/20","index":20,"value":0.41600000858306885}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"tCKAVGmax (Maximum Cycle Time)","type":"Timing","id":"/memory/dimm/1/timing/21","index":21,"value":1.0099999904632568}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"tAA (CAS Latency Time)","type":"Timing","id":"/memory/dimm/1/timing/22","index":22,"value":16}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"tRCD (RAS to CAS Delay Time)","type":"Timing","id":"/memory/dimm/1/timing/23","index":23,"value":16}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"tRP (Row Precharge Delay Time)","type":"Timing","id":"/memory/dimm/1/timing/24","index":24,"value":16}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"tRAS (Active to Precharge Delay Time)","type":"Timing","id":"/memory/dimm/1/timing/25","index":25,"value":32}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"tRC (Active to Active/Refresh Delay Time)","type":"Timing","id":"/memory/dimm/1/timing/26","index":26,"value":48}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"tWR (Write Recovery Time)","type":"Timing","id":"/memory/dimm/1/timing/27","index":27,"value":30}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"tRFC1 (Normal Refresh Recovery Time)","type":"Timing","id":"/memory/dimm/1/timing/28","index":28,"value":295}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"tRFC2 (Fine Granularity Refresh Recovery Time)","type":"Timing","id":"/memory/dimm/1/timing/29","index":29,"value":160}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"tRFCsb (Same Bank Refresh Recovery Time)","type":"Timing","id":"/memory/dimm/1/timing/30","index":30,"value":130}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"tRFC1_dlr (Normal Refresh Recovery Time 3DS)","type":"Timing","id":"/memory/dimm/1/timing/31","index":31,"value":0}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"tRFC2_dlr (Fine Granularity Refresh Recovery Time 3DS)","type":"Timing","id":"/memory/dimm/1/timing/32","index":32,"value":0}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"tRFCsb_dlr (Same Bank Refresh Recovery Time 3DS)","type":"Timing","id":"/memory/dimm/1/timing/33","index":33,"value":0}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#1)","hw_id":"/memory/dimm/1","name":"Capacity","type":"Data","id":"/memory/dimm/1/data/50","index":50,"value":32}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"DIMM #3","type":"Temperature","id":"/memory/dimm/3/temperature/0","index":0,"value":39.25}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"Temperature Sensor Resolution","type":"Temperature","id":"/memory/dimm/3/temperature/1","index":1,"value":0.25}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"Thermal Sensor Low Limit","type":"Temperature","id":"/memory/dimm/3/temperature/2","index":2,"value":0}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"Thermal Sensor High Limit","type":"Temperature","id":"/memory/dimm/3/temperature/3","index":3,"value":55}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"Thermal Sensor Critical Low Limit","type":"Temperature","id":"/memory/dimm/3/temperature/4","index":4,"value":0}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"Thermal Sensor Critical High Limit","type":"Temperature","id":"/memory/dimm/3/temperature/5","index":5,"value":85}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"tCKAVGmin (Minimum Cycle Time)","type":"Timing","id":"/memory/dimm/3/timing/20","index":20,"value":0.41600000858306885}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"tCKAVGmax (Maximum Cycle Time)","type":"Timing","id":"/memory/dimm/3/timing/21","index":21,"value":1.0099999904632568}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"tAA (CAS Latency Time)","type":"Timing","id":"/memory/dimm/3/timing/22","index":22,"value":16}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"tRCD (RAS to CAS Delay Time)","type":"Timing","id":"/memory/dimm/3/timing/23","index":23,"value":16}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"tRP (Row Precharge Delay Time)","type":"Timing","id":"/memory/dimm/3/timing/24","index":24,"value":16}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"tRAS (Active to Precharge Delay Time)","type":"Timing","id":"/memory/dimm/3/timing/25","index":25,"value":32}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"tRC (Active to Active/Refresh Delay Time)","type":"Timing","id":"/memory/dimm/3/timing/26","index":26,"value":48}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"tWR (Write Recovery Time)","type":"Timing","id":"/memory/dimm/3/timing/27","index":27,"value":30}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"tRFC1 (Normal Refresh Recovery Time)","type":"Timing","id":"/memory/dimm/3/timing/28","index":28,"value":295}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"tRFC2 (Fine Granularity Refresh Recovery Time)","type":"Timing","id":"/memory/dimm/3/timing/29","index":29,"value":160}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"tRFCsb (Same Bank Refresh Recovery Time)","type":"Timing","id":"/memory/dimm/3/timing/30","index":30,"value":130}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"tRFC1_dlr (Normal Refresh Recovery Time 3DS)","type":"Timing","id":"/memory/dimm/3/timing/31","index":31,"value":0}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"tRFC2_dlr (Fine Granularity Refresh Recovery Time 3DS)","type":"Timing","id":"/memory/dimm/3/timing/32","index":32,"value":0}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"tRFCsb_dlr (Same Bank Refresh Recovery Time 3DS)","type":"Timing","id":"/memory/dimm/3/timing/33","index":33,"value":0}
+{"hw_kind":"Memory","hw_name":"Kingston - KF556C40-32 (#3)","hw_id":"/memory/dimm/3","name":"Capacity","type":"Data","id":"/memory/dimm/3/data/50","index":50,"value":32}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"GPU Memory Total","type":"SmallData","id":"/gpu-amd/0/smalldata/2","index":2,"value":2048}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"Fullscreen FPS","type":"Factor","id":"/gpu-amd/0/factor/0","index":0,"value":-1}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"D3D Dedicated Memory Total","type":"SmallData","id":"/gpu-amd/0/smalldata/5","index":5,"value":2021.76171875}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"D3D Dedicated Memory Free","type":"SmallData","id":"/gpu-amd/0/smalldata/4","index":4,"value":1997.8125}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"D3D Dedicated Memory Used","type":"SmallData","id":"/gpu-amd/0/smalldata/3","index":3,"value":23.94921875}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"D3D Shared Memory Used","type":"SmallData","id":"/gpu-amd/0/smalldata/6","index":6,"value":148.13671875}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"D3D Shared Memory Free","type":"SmallData","id":"/gpu-amd/0/smalldata/7","index":7,"value":46592.046875}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"D3D Shared Memory Total","type":"SmallData","id":"/gpu-amd/0/smalldata/8","index":8,"value":46740.18359375}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"D3D 3D","type":"Load","id":"/gpu-amd/0/load/2","index":2,"value":0}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"D3D Copy","type":"Load","id":"/gpu-amd/0/load/5","index":5,"value":0}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"D3D Compute 0","type":"Load","id":"/gpu-amd/0/load/3","index":3,"value":0}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"D3D Compute 1","type":"Load","id":"/gpu-amd/0/load/4","index":4,"value":0}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"D3D Timer 0","type":"Load","id":"/gpu-amd/0/load/9","index":9,"value":0}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"D3D Security 1","type":"Load","id":"/gpu-amd/0/load/8","index":8,"value":0}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"D3D High Priority Compute","type":"Load","id":"/gpu-amd/0/load/7","index":7,"value":0}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"D3D High Priority 3D","type":"Load","id":"/gpu-amd/0/load/6","index":6,"value":0}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"D3D Video JPEG 0","type":"Load","id":"/gpu-amd/0/load/12","index":12,"value":0}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"D3D Video Decode 1","type":"Load","id":"/gpu-amd/0/load/11","index":11,"value":0}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"D3D Video Codec 0","type":"Load","id":"/gpu-amd/0/load/10","index":10,"value":0}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"GPU Memory Used","type":"SmallData","id":"/gpu-amd/0/smalldata/0","index":0,"value":23}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"GPU Memory Free","type":"SmallData","id":"/gpu-amd/0/smalldata/1","index":1,"value":2025}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"GPU Core","type":"Clock","id":"/gpu-amd/0/clock/0","index":0,"value":600}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"GPU SoC","type":"Clock","id":"/gpu-amd/0/clock/1","index":1,"value":1200}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"GPU Memory","type":"Clock","id":"/gpu-amd/0/clock/2","index":2,"value":2800}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"GPU VR SoC","type":"Temperature","id":"/gpu-amd/0/temperature/4","index":4,"value":52}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"GPU Core","type":"Voltage","id":"/gpu-amd/0/voltage/0","index":0,"value":1.1400001049041748}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"GPU SoC","type":"Voltage","id":"/gpu-amd/0/voltage/2","index":2,"value":1.1890000104904175}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"GPU Core","type":"Load","id":"/gpu-amd/0/load/0","index":0,"value":0}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"GPU Core","type":"Power","id":"/gpu-amd/0/power/0","index":0,"value":0}
+{"hw_kind":"GpuAmd","hw_name":"AMD Radeon(TM) Graphics","hw_id":"/gpu-amd/0","name":"GPU SoC","type":"Power","id":"/gpu-amd/0/power/2","index":2,"value":10}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Core","type":"Temperature","id":"/gpu-nvidia/0/temperature/0","index":0,"value":40}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Core","type":"Clock","id":"/gpu-nvidia/0/clock/0","index":0,"value":210}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Memory","type":"Clock","id":"/gpu-nvidia/0/clock/4","index":4,"value":405}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Fan 1","type":"Fan","id":"/gpu-nvidia/0/fan/1","index":1,"value":0}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Fan 2","type":"Fan","id":"/gpu-nvidia/0/fan/2","index":2,"value":0}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Fan 1","type":"Control","id":"/gpu-nvidia/0/control/1","index":1,"value":0}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Fan 2","type":"Control","id":"/gpu-nvidia/0/control/2","index":2,"value":0}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Core","type":"Load","id":"/gpu-nvidia/0/load/0","index":0,"value":4}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Memory Controller","type":"Load","id":"/gpu-nvidia/0/load/1","index":1,"value":22}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Video Engine","type":"Load","id":"/gpu-nvidia/0/load/2","index":2,"value":0}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Bus","type":"Load","id":"/gpu-nvidia/0/load/3","index":3,"value":0}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Power","type":"Load","id":"/gpu-nvidia/0/load/4","index":4,"value":5.283999919891357}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Board Power","type":"Load","id":"/gpu-nvidia/0/load/5","index":5,"value":9.763999938964844}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Core Voltage","type":"Voltage","id":"/gpu-nvidia/0/voltage/0","index":0,"value":0.8700000047683716}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"D3D Dedicated Memory Used","type":"SmallData","id":"/gpu-nvidia/0/smalldata/3","index":3,"value":3474.46875}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"D3D Shared Memory Used","type":"SmallData","id":"/gpu-nvidia/0/smalldata/4","index":4,"value":534.0703125}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"D3D 3D","type":"Load","id":"/gpu-nvidia/0/load/7","index":7,"value":0.495379239320755}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"D3D Overlay","type":"Load","id":"/gpu-nvidia/0/load/15","index":15,"value":0}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"D3D Video Decode","type":"Load","id":"/gpu-nvidia/0/load/18","index":18,"value":0}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"D3D Copy","type":"Load","id":"/gpu-nvidia/0/load/8","index":8,"value":0}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"D3D Copy","type":"Load","id":"/gpu-nvidia/0/load/9","index":9,"value":0.004864607937633991}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"D3D Security","type":"Load","id":"/gpu-nvidia/0/load/16","index":16,"value":0}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"D3D Video Encode","type":"Load","id":"/gpu-nvidia/0/load/19","index":19,"value":0}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"D3D Video Encode","type":"Load","id":"/gpu-nvidia/0/load/20","index":20,"value":0}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"D3D Optical Flow Accelerator 0","type":"Load","id":"/gpu-nvidia/0/load/14","index":14,"value":0}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"D3D VR","type":"Load","id":"/gpu-nvidia/0/load/21","index":21,"value":0}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"D3D Copy","type":"Load","id":"/gpu-nvidia/0/load/10","index":10,"value":0}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"D3D Copy","type":"Load","id":"/gpu-nvidia/0/load/11","index":11,"value":0}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"D3D Copy","type":"Load","id":"/gpu-nvidia/0/load/12","index":12,"value":0}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"D3D Copy","type":"Load","id":"/gpu-nvidia/0/load/13","index":13,"value":0}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"D3D Security_1","type":"Load","id":"/gpu-nvidia/0/load/17","index":17,"value":0}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Hot Spot","type":"Temperature","id":"/gpu-nvidia/0/temperature/2","index":2,"value":50.25}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Memory Junction","type":"Temperature","id":"/gpu-nvidia/0/temperature/3","index":3,"value":46}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Memory Total","type":"SmallData","id":"/gpu-nvidia/0/smalldata/2","index":2,"value":16376}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Memory Free","type":"SmallData","id":"/gpu-nvidia/0/smalldata/0","index":0,"value":12597}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Memory Used","type":"SmallData","id":"/gpu-nvidia/0/smalldata/1","index":1,"value":3778}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Memory","type":"Load","id":"/gpu-nvidia/0/load/3","index":3,"value":23.074878692626953}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU Package","type":"Power","id":"/gpu-nvidia/0/power/0","index":0,"value":15.272000312805176}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU PCIe Rx","type":"Throughput","id":"/gpu-nvidia/0/throughput/0","index":0,"value":4699136}
+{"hw_kind":"GpuNvidia","hw_name":"NVIDIA GeForce RTX 4070 Ti SUPER","hw_id":"/gpu-nvidia/0","name":"GPU PCIe Tx","type":"Throughput","id":"/gpu-nvidia/0/throughput/1","index":1,"value":999424}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/1","name":"Composite Temperature","type":"Temperature","id":"/nvme/1/temperature/0","index":0,"value":40}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/1","name":"Warning Temperature","type":"Temperature","id":"/nvme/1/temperature/10","index":10,"value":89}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/1","name":"Critical Temperature","type":"Temperature","id":"/nvme/1/temperature/11","index":11,"value":93}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/1","name":"Life","type":"Level","id":"/nvme/1/level/20","index":20,"value":99}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/1","name":"Data Read","type":"Data","id":"/nvme/1/data/21","index":21,"value":118356}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/1","name":"Data Written","type":"Data","id":"/nvme/1/data/22","index":22,"value":51364}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/1","name":"Power On Count","type":"Factor","id":"/nvme/1/factor/23","index":23,"value":1228}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/1","name":"Power On Hours","type":"Factor","id":"/nvme/1/factor/24","index":24,"value":11979}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/1","name":"Used Space","type":"Load","id":"/nvme/1/load/30","index":30,"value":78.91703033447266}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/1","name":"Free Space","type":"Data","id":"/nvme/1/data/31","index":31,"value":421.7434387207031}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/1","name":"Total Space","type":"Data","id":"/nvme/1/data/32","index":32,"value":2000.39892578125}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/1","name":"Read Activity","type":"Load","id":"/nvme/1/load/51","index":51,"value":1.6485918195030536e-06}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/1","name":"Write Activity","type":"Load","id":"/nvme/1/load/52","index":52,"value":6.563954570992792e-07}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/1","name":"Total Activity","type":"Load","id":"/nvme/1/load/53","index":53,"value":99.9998779296875}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/1","name":"Available Spare","type":"Level","id":"/nvme/1/level/100","index":100,"value":100}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/1","name":"Available Spare Threshold","type":"Level","id":"/nvme/1/level/101","index":101,"value":10}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/1","name":"Percentage Used","type":"Level","id":"/nvme/1/level/102","index":102,"value":1}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/0","name":"Composite Temperature","type":"Temperature","id":"/nvme/0/temperature/0","index":0,"value":46}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/0","name":"Warning Temperature","type":"Temperature","id":"/nvme/0/temperature/10","index":10,"value":89}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/0","name":"Critical Temperature","type":"Temperature","id":"/nvme/0/temperature/11","index":11,"value":93}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/0","name":"Life","type":"Level","id":"/nvme/0/level/20","index":20,"value":100}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/0","name":"Data Read","type":"Data","id":"/nvme/0/data/21","index":21,"value":47300}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/0","name":"Data Written","type":"Data","id":"/nvme/0/data/22","index":22,"value":17226}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/0","name":"Power On Count","type":"Factor","id":"/nvme/0/factor/23","index":23,"value":1228}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/0","name":"Power On Hours","type":"Factor","id":"/nvme/0/factor/24","index":24,"value":11424}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/0","name":"Total Space","type":"Data","id":"/nvme/0/data/32","index":32,"value":2000.39892578125}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/0","name":"Read Activity","type":"Load","id":"/nvme/0/load/51","index":51,"value":1.7932545726129234e-10}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/0","name":"Write Activity","type":"Load","id":"/nvme/0/load/52","index":52,"value":2.1083387813369825e-10}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/0","name":"Total Activity","type":"Load","id":"/nvme/0/load/53","index":53,"value":99.9998779296875}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/0","name":"Available Spare","type":"Level","id":"/nvme/0/level/100","index":100,"value":100}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/0","name":"Available Spare Threshold","type":"Level","id":"/nvme/0/level/101","index":101,"value":10}
+{"hw_kind":"Storage","hw_name":"WD_BLACK SN850X 2000GB","hw_id":"/nvme/0","name":"Percentage Used","type":"Level","id":"/nvme/0/level/102","index":102,"value":0}

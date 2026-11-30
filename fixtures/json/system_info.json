@@ -1,0 +1,34 @@
+{
+ "v": 1,
+ "cpu": {
+  "name": "AMD Ryzen 9 9950X 16-Core Processor",
+  "codename": "GraniteRidge",
+  "cores": 16,
+  "threads": 32,
+  "ccds": 2
+ },
+ "board": {
+  "vendor": "ASUSTeK COMPUTER INC.",
+  "model": "ROG STRIX X870-F GAMING WIFI",
+  "bios_version": "1804",
+  "bios_date": "2025-11-12"
+ },
+ "smu_version": "98.82.0",
+ "os": "windows",
+ "caps": {
+  "co_read": true,
+  "co_write": false,
+  "pbo_read": true,
+  "pbo_write": false,
+  "shaper_read": false,
+  "shaper_write": false,
+  "nvram_read": true,
+  "ifr_layout": "asus-ocmr/1804",
+  "sensors": true,
+  "dimm_temps": true,
+  "fans_read": true,
+  "fans_write": false
+ },
+ "benchd_version": "0.1.0",
+ "bridge": "up"
+}

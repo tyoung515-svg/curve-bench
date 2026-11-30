@@ -1,0 +1,5 @@
+# Downloads (NuGet packages etc.) live here, one new folder each. Never committed.
+third_party/dl/
+# Build output
+bin/
+obj/

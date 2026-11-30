@@ -1,0 +1,9 @@
+20:21:44.194 START profile=C9 cores=8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7 rounds=12 sensors=True
+20:21:44.237 round=1 core=8 phase=full sec=1 vid=0.975 eff=11.364 tctl=50.75 vdd=1.1021
+20:21:45.191 round=1 core=8 phase=full sec=2 vid=0.975 eff=11.364 tctl=50.75 vdd=1.1021
+22:18:44.338 round=12 core=7 phase=rest sec=3 vid=1.155 eff=163.92 tctl=52.75 vdd=1.1479
+22:18:45.296 round=12 core=7 phase=rest sec=4 vid=1.155 eff=163.92 tctl=52.75 vdd=1.1479
+22:18:46.257 round=12 core=7 phase=rest sec=5 vid=1.14 eff=18.076 tctl=52.375 vdd=1.1439
+22:18:47.214 round=12 core=7 phase=rest sec=6 vid=1.14 eff=18.076 tctl=52.375 vdd=1.1439
+22:18:48.164 round=12 complete
+22:18:48.166  DONE all rounds finished, no freeze

@@ -1,0 +1,42 @@
+# Curve Bench helper (benchd) for systemd. NOT TESTED: written on a Windows PC, Linux support is phase 3.
+#
+# Install:  /usr/lib/systemd/system/curve-bench.service
+#           /usr/lib/sysusers.d/curve-bench.conf        (from curve-bench.sysusers)
+#           /usr/bin/benchd
+# Then:     systemd-sysusers && systemctl enable --now curve-bench
+# Users who may use the app join the group:  usermod -aG curvebench <user>
+#
+# The unit runs as root (it needs the SMU interface and efivarfs) but with the group curvebench, so the socket
+# /run/curve-bench/benchd.sock is created root:curvebench, mode 0660 (benchd sets the mode, Group= sets the group).
+
+[Unit]
+Description=Curve Bench helper (benchd)
+Documentation=man:benchd(8)
+After=local-fs.target
+
+[Service]
+Type=simple
+User=root
+Group=curvebench
+ExecStart=/usr/bin/benchd run --console --socket /run/curve-bench/benchd.sock --data-dir /var/lib/curve-bench
+RuntimeDirectory=curve-bench
+RuntimeDirectoryMode=0750
+StateDirectory=curve-bench
+StateDirectoryMode=0700
+UMask=0007
+Restart=on-failure
+RestartSec=5
+
+# Hardening that does not get in the way of read-only SMU / efivarfs / hwmon access.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/curve-bench /run/curve-bench
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+RestrictRealtime=yes
+
+[Install]
+WantedBy=multi-user.target
