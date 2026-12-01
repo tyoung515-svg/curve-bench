@@ -62,7 +62,8 @@ fn real_export_counts_match_and_reimport_adds_nothing() {
     // rows: 24 runs; 11 old profiles (7 of them also in the phone document, merged) + memory profile M0; 21 + 2 notes
     assert_eq!(rep.built.run, 24);
     assert_eq!(rep.built.profile, 12);
-    assert_eq!(rep.built.event, 23);
+    assert_eq!(rep.built.event, 24); // 23 notes + the memory kit row
+    assert!(rep.memory_kit_read);
     assert_eq!(rep.inserted, rep.built);
     assert_eq!(
         (
@@ -70,9 +71,9 @@ fn real_export_counts_match_and_reimport_adds_nothing() {
             l.count(Some("profile")).unwrap(),
             l.count(Some("event")).unwrap()
         ),
-        (24, 12, 23)
+        (24, 12, 24)
     );
-    assert_eq!(l.count(None).unwrap(), 59);
+    assert_eq!(l.count(None).unwrap(), 60);
     assert_eq!(
         rep.merged_profiles,
         ["C3", "C4", "C5", "C6", "C7", "C8", "C9"]
@@ -85,7 +86,7 @@ fn real_export_counts_match_and_reimport_adds_nothing() {
     assert_eq!(again.inserted.total(), 0);
     assert_eq!(again.already_present, rep.built);
     assert!(again.differs_from_stored.is_empty());
-    assert_eq!(l.count(None).unwrap(), 59);
+    assert_eq!(l.count(None).unwrap(), 60);
 }
 
 #[test]
@@ -234,6 +235,14 @@ fn real_export_phone_notes_become_event_rows() {
     let m0 = l.get("M0").unwrap().unwrap();
     assert_eq!(m0.data["domain"], "memory");
     assert_eq!(m0.data["rate"], 5600);
+    // M0 is a memory boot: on the memory timeline, never on the CPU one
+    assert!(!l.profile_timeline().unwrap().iter().any(|(_, n)| n == "M0"));
+    assert_eq!(l.memory_timeline().unwrap().iter().map(|(_, n)| n.as_str()).collect::<Vec<_>>(), ["M0"]);
+    let kit = l.get("mem-kit").unwrap().unwrap();
+    assert_eq!((kit.kind.as_str(), kit.data["t"].as_str()), ("event", Some("kit")));
+    assert_eq!(kit.data["kit"]["part"], "KF556C40-32");
+    assert_eq!(kit.data["kit"]["pmax"], 1.35);
+    assert_eq!(kit.ts, "2026-11-30T13:42:00+07:00");
 }
 
 // ---------- synthetic exports ----------

@@ -8,6 +8,7 @@
 // Options: --route monitor|tune|bench  --out file.png  --width px  --height px (default: full page)
 //          --js "code"   run in the page before the shot (e.g. click a button)   --wait ms (default 2500)
 //          --port 9222
+//          --selector "css"   crop the shot to that element (e.g. 'section[aria-label="Core headroom"]'); with it the page is laid out at its full height first
 
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -55,6 +56,15 @@ if (!args.height) {
   clip = { x: 0, y: 0, width, height: Math.ceil(size.height), scale: 1 };
   await send("Emulation.setDeviceMetricsOverride", { width, height: Math.ceil(size.height), deviceScaleFactor: 1, mobile: false });
   await sleep(300);
+}
+if (args.selector) {
+  const r = await send("Runtime.evaluate", {
+    expression: `(() => { const e = document.querySelector(${JSON.stringify(args.selector)}); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left + scrollX, y: b.top + scrollY, width: b.width, height: b.height }; })()`,
+    returnByValue: true,
+  });
+  const b = r.result?.value;
+  if (!b) throw new Error("selector matched nothing: " + args.selector);
+  clip = { x: Math.floor(b.x), y: Math.floor(b.y), width: Math.ceil(b.width), height: Math.ceil(b.height), scale: 1 };
 }
 const shot = await send("Page.captureScreenshot", { format: "png", ...(clip ? { clip } : {}), fromSurface: true });
 mkdirSync(dirname(out), { recursive: true });

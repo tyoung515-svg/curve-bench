@@ -12,12 +12,14 @@ namespace CurveBench.Bridge
         private readonly object _sysinfo;
         private readonly object _snapshot;
         private readonly object _live;
+        private readonly object _status;
 
         public FakeBackend(string fixturesDir)
         {
             _sysinfo = Load(fixturesDir, "system_info.json");
             _snapshot = Load(fixturesDir, "snapshot.json");
             _live = Load(fixturesDir, "live_tune.json");
+            _status = Load(fixturesDir, "bridge_status.json");
         }
 
         private static object Load(string dir, string name)
@@ -113,6 +115,26 @@ namespace CurveBench.Bridge
             string reason = Json.Get(_live, "shaper_reason") as string ?? "Unsupported";
             Match m = Regex.Match(reason, @"answered\s+([A-Z_]+)");
             throw new BridgeException(reason, m.Success ? m.Groups[1].Value : "UNKNOWN_CMD");
+        }
+
+        /// <summary>The fixture's answer (bridge_status.json); CB_FAKE_HWINFO=ok|stale|off and CB_FAKE_PAWNIO=ok|missing|error pick another one for demos.</summary>
+        public object Status()
+        {
+            string hw = Environment.GetEnvironmentVariable("CB_FAKE_HWINFO");
+            string pawn = Environment.GetEnvironmentVariable("CB_FAKE_PAWNIO");
+            JObj o = new JObj();
+            o.Add("pawnio", string.IsNullOrEmpty(pawn) ? Json.Get(_status, "pawnio") : pawn);
+            o.Add("pawnio_detail", string.IsNullOrEmpty(pawn) || pawn == "ok" ? null : "fake: " + pawn);
+            if (hw == "stale" || hw == "off")
+            {
+                HwinfoStatus s = new HwinfoStatus();
+                s.State = hw;
+                s.Reason = hw == "stale" ? "fake: last poll 45 s ago" : "fake: there is no HWiNFO shared memory";
+                if (hw == "stale") s.PollAgeSeconds = 45;
+                o.Add("hwinfo", HwinfoShm.BuildReport(s, true, true));
+            }
+            else o.Add("hwinfo", Json.Get(_status, "hwinfo"));
+            return o;
         }
 
         public void Dispose() { }

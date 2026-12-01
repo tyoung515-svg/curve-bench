@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { BackendStatus, CbEvent, RpcErrorShape, RunProgress, Snapshot } from "./types";
+import type { BackendStatus, CbEvent, RpcErrorShape, RunProgress, Snapshot, StatusResult } from "./types";
 
 export class RpcFail extends Error {
   code: number;
@@ -79,6 +79,7 @@ export interface Handlers {
   sensors: (s: Snapshot) => void;
   event: (e: CbEvent) => void;
   progress: (p: RunProgress) => void;
+  statusUpdate: (r: StatusResult) => void;
 }
 
 /** Subscribes to the Rust core's forwarded notifications. Returns an unsubscribe function. */
@@ -89,6 +90,7 @@ export async function listenAll(h: Handlers): Promise<() => void> {
     listen<Snapshot>("cb:sensors-update", (e) => h.sensors(e.payload)),
     listen<CbEvent>("cb:events-new", (e) => h.event(e.payload)),
     listen<RunProgress>("cb:bench-progress", (e) => h.progress(e.payload)),
+    listen<StatusResult>("cb:status-update", (e) => h.statusUpdate(e.payload)),
   ]);
   return () => offs.forEach((f) => f());
 }

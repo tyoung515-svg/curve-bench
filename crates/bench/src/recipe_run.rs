@@ -12,7 +12,7 @@
 use crate::backends::{ChildProcess, Events};
 use crate::builtin::Finish;
 use crate::config::BenchConfig;
-use crate::progress::Reporter;
+use crate::progress::{Reporter, RunTap};
 use crate::recipe::{compile_recipe, Compiled};
 use crate::util::StopFlag;
 use cb_types::{Event, EventKind, Recipe, RunState};
@@ -247,6 +247,11 @@ fn whea_or_shutdown(events: &[Event], c: &Compiled) -> Option<(&'static str, Str
 }
 
 pub fn execute(env: &RecipeEnv, reporter: &Arc<Reporter>, stop: &StopFlag, recipe: &Recipe) -> Finish {
+    execute_tap(env, &**reporter, stop, recipe)
+}
+
+/// [`execute`] for any watcher of the run (the overnight soak runs one recipe over and over, each time through its own tap).
+pub fn execute_tap(env: &RecipeEnv, reporter: &dyn RunTap, stop: &StopFlag, recipe: &Recipe) -> Finish {
     let early = |reason: &str, msg: String| Finish {
         state: RunState::Failed,
         pct: None,

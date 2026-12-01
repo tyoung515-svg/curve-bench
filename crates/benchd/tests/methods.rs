@@ -24,6 +24,10 @@ struct Rig {
 }
 
 async fn rig() -> Rig {
+    rig_with(|_| {}).await
+}
+
+async fn rig_with(tweak: impl FnOnce(&mut DaemonConfig)) -> Rig {
     let bridge = Arc::new(FakeBridge::new());
     let runner = Arc::new(FakeBenchRunner::new(None));
     let events = Arc::new(FakeEventSource::new(None));
@@ -32,6 +36,7 @@ async fn rig() -> Rig {
     let mut cfg = DaemonConfig::new(DataDir::new("unused-in-memory"));
     cfg.persist = false;
     cfg.default_poll = Duration::from_millis(250);
+    tweak(&mut cfg);
     let d = Daemon::new(cfg, backends);
     d.start();
     let (tx, rx) = mpsc::channel(256);
@@ -227,6 +232,221 @@ async fn a_dead_bridge_raises_a_bridge_down_event() {
     let all: Vec<Event> = serde_json::from_value(r.ok("events.list", json!({})).await["events"].clone()).unwrap();
     assert!(all.iter().any(|e| e.kind == EventKind::BridgeDown));
     assert!(r.ledger.rows().iter().any(|x| x.id == "ev-test-bridge" && x.kind == "event"));
+}
+
+// ---------------------------------------------------------------------------------------------------
+// status.get / status.subscribe: the connection lamps
+// ---------------------------------------------------------------------------------------------------
+
+fn status_of(v: &Value) -> Vec<StatusComponent> {
+    serde_json::from_value::<StatusResult>(v.clone()).unwrap_or_else(|e| panic!("not a StatusResult ({e}): {v}")).components
+}
+
+fn comp<'a>(c: &'a [StatusComponent], id: &str) -> &'a StatusComponent {
+    c.iter().find(|x| x.id == id).unwrap_or_else(|| panic!("no component {id} in {c:?}"))
+}
+
+/// The background check is out of the way (an hour), so a test sees exactly the checks it asks for.
+fn no_background_status(c: &mut DaemonConfig) {
+    c.status_tick = Duration::from_secs(3600);
+}
+
+// ---------- gpu.memory ----------
+
+#[tokio::test(flavor = "multi_thread")]
+async fn gpu_memory_without_a_source_is_an_empty_answer_in_contract_shape() {
+    let mut r = rig().await;
+    let m: GpuMemory = serde_json::from_value(r.ok("gpu.memory", json!({})).await).unwrap();
+    assert!(m.adapters.is_empty(), "no counters on this rig (the config leaves them off)");
+    assert!(m.note.contains("Shared memory counts under each process"));
+    assert!(chrono::DateTime::parse_from_rfc3339(&m.ts).is_ok(), "ts is RFC 3339: {}", m.ts);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn gpu_memory_matches_the_adapters_to_the_sensor_gpus_and_lists_the_biggest_processes() {
+    let mut r = rig().await;
+    let fake = Arc::new(benchd::gpumem::FakeGpuMem::demo());
+    r.d.gpu_mem.set_source(fake.clone());
+    let m: GpuMemory = serde_json::from_value(r.ok("gpu.memory", json!({})).await).unwrap();
+    // the all-fake machine's sensors carry gpu.0 (the RTX 4070 Ti SUPER) and gpu.1 (its integrated Radeon); the demo source has both adapters
+    let nv = m.adapters.iter().find(|a| a.gpu == Some(0)).expect("the discrete GPU is matched by name");
+    assert_eq!(nv.name.as_deref(), Some("NVIDIA GeForce RTX 4070 Ti SUPER"));
+    assert!(nv.dedicated_used.unwrap() > 0 && nv.dedicated_total.unwrap() > nv.dedicated_used.unwrap());
+    assert_eq!(nv.process_count, 6, "six hold something, one of them under 16 MiB");
+    assert_eq!(nv.processes.len(), 5);
+    assert!(nv.processes.windows(2).all(|w| w[0].dedicated >= w[1].dedicated));
+    assert_eq!(nv.processes[0].name.as_deref(), Some("game.exe"));
+    let igpu = m.adapters.iter().find(|a| a.gpu == Some(1)).expect("the integrated GPU is matched too");
+    assert_eq!(igpu.name.as_deref(), Some("AMD Radeon(TM) Graphics"));
+    assert_eq!(igpu.processes.len(), 2);
+    assert_eq!(m.adapters.iter().map(|a| a.gpu).collect::<Vec<_>>(), vec![Some(0), Some(1)], "in gpu order");
+    // the list only names executables: no paths, no arguments
+    assert!(m.adapters.iter().flat_map(|a| &a.processes).all(|p| p.name.as_deref().is_none_or(|n| !n.contains('\\') && !n.contains('/') && !n.contains(' '))));
+    // a second and third call inside five seconds read nothing new
+    for _ in 0..2 {
+        r.ok("gpu.memory", json!({})).await;
+    }
+    assert_eq!(fake.calls.load(std::sync::atomic::Ordering::SeqCst), 1, "the counters are read at most every 5 s");
+    // the bridge being down leaves the adapters unmatched, it does not fail the call
+    r.bridge.set_down(true);
+    let _ = r.ok("gpu.memory", json!({})).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn gpu_memory_is_read_only_and_takes_no_params() {
+    let mut r = rig().await;
+    // `gpu.memory` is the only gpu.* method; anything that would act on a GPU is not a method at all
+    for m in ["gpu.set", "gpu.reset", "gpu.memory.free", "gpu.kill"] {
+        assert_eq!(r.err(m, json!({})).await["code"], -32601, "{m}");
+    }
+    let m: GpuMemory = serde_json::from_value(r.ok("gpu.memory", json!({"anything": 1})).await).unwrap();
+    assert!(m.adapters.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn status_get_answers_the_contract_components_for_the_all_fake_machine() {
+    let mut r = rig_with(no_background_status).await;
+    let res = r.ok("status.get", json!({})).await;
+    let c = status_of(&res);
+    // benchd's six, in display order, never the app's own `helper`
+    assert_eq!(c.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["bridge", "driver", "hwinfo", "events", "bios", "smu"]);
+    assert!(c.iter().all(|x| x.since.as_deref().is_some_and(|t| chrono::DateTime::parse_from_rfc3339(t).is_ok())), "since is an RFC 3339 time");
+    // the same machine as the contract's example (the fixture), ignoring `since`
+    let fixture: StatusResult = serde_json::from_str(FIX_STATUS).unwrap();
+    for (got, want) in c.iter().zip(fixture.components.iter()) {
+        assert_eq!((&got.id, got.state, &got.detail, got.optional), (&want.id, want.state, &want.detail, want.optional), "{}", want.id);
+    }
+    // HWiNFO is the one optional component
+    assert_eq!(c.iter().filter(|x| x.optional).map(|x| x.id.as_str()).collect::<Vec<_>>(), ["hwinfo"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn status_get_serves_the_last_check_and_refresh_checks_now() {
+    let mut r = rig_with(no_background_status).await;
+    let first = status_of(&r.ok("status.get", json!({})).await);
+    assert_eq!(comp(&first, "hwinfo").state, ComponentState::Ok);
+    // HWiNFO stops sharing (the 12 hour case): a plain get still says what it said, a refresh looks again
+    r.bridge.set_hwinfo("off", Some(true), true);
+    let cached = status_of(&r.ok("status.get", json!({})).await);
+    assert_eq!(comp(&cached, "hwinfo").state, ComponentState::Ok, "no refresh, no new look");
+    let fresh = status_of(&r.ok("status.get", json!({"refresh": true})).await);
+    let h = comp(&fresh, "hwinfo");
+    assert_eq!(h.state, ComponentState::Warn);
+    assert!(h.detail.contains("stopped sharing") && h.detail.contains("12 hours"), "{}", h.detail);
+    assert!(h.since.is_some() && h.since >= comp(&first, "hwinfo").since, "it has a since, not older than the state it replaced");
+    // the user switches it on again and presses "check again"
+    r.bridge.set_hwinfo("ok", None, true);
+    let again = status_of(&r.ok("status.get", json!({"refresh": true})).await);
+    assert_eq!(comp(&again, "hwinfo").state, ComponentState::Ok);
+    // everything else kept its `since` through all of this
+    assert_eq!(comp(&again, "bridge").since, comp(&first, "bridge").since);
+    assert_eq!(comp(&again, "smu").since, comp(&first, "smu").since);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn hwinfo_that_is_off_or_stale_is_grey_or_amber_and_never_red() {
+    let mut r = rig_with(no_background_status).await;
+    // never ran: grey, the contract's words
+    r.bridge.set_hwinfo("off", Some(false), false);
+    let c = status_of(&r.ok("status.get", json!({"refresh": true})).await);
+    assert_eq!(comp(&c, "hwinfo").state, ComponentState::Off);
+    assert!(comp(&c, "hwinfo").detail.contains("per-core VID needs HWiNFO with shared memory"));
+    // the map is there but not updating
+    r.bridge.set_hwinfo("stale", Some(true), true);
+    let c = status_of(&r.ok("status.get", json!({"refresh": true})).await);
+    assert_eq!(comp(&c, "hwinfo").state, ComponentState::Warn);
+    // none of this touches the other lamps
+    assert!(c.iter().filter(|x| x.id != "hwinfo").all(|x| x.state == ComponentState::Ok));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dead_bridge_is_a_fault_and_what_depends_on_it_is_unknown() {
+    let mut r = rig_with(no_background_status).await;
+    r.ok("status.get", json!({})).await;
+    r.bridge.set_down(true);
+    let c = status_of(&r.ok("status.get", json!({"refresh": true})).await);
+    assert_eq!(comp(&c, "bridge").state, ComponentState::Fail);
+    assert!(comp(&c, "bridge").detail.contains("until benchd restarts"));
+    for id in ["driver", "hwinfo", "smu"] {
+        assert_eq!(comp(&c, id).state, ComponentState::Off, "{id} cannot be known without the bridge");
+    }
+    assert_eq!(comp(&c, "events").state, ComponentState::Ok, "the event watch does not go through the bridge");
+    assert_eq!(comp(&c, "bios").state, ComponentState::Ok, "neither does the BIOS read");
+    // it comes back: everything is checked again, `since` of the bridge moved
+    r.bridge.set_down(false);
+    let back = status_of(&r.ok("status.get", json!({"refresh": true})).await);
+    assert_eq!(comp(&back, "bridge").state, ComponentState::Ok);
+    assert_eq!(comp(&back, "smu").state, ComponentState::Ok);
+    assert_eq!(comp(&back, "smu").detail, "CO from SMU, Shaper from BIOS (SMU 98.82.0).");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bridge_restarted_a_moment_ago_is_a_warning_and_a_missing_driver_a_fault() {
+    let mut r = rig_with(no_background_status).await;
+    r.bridge.set_restarted_ago(Some(Duration::from_secs(90)));
+    let c = status_of(&r.ok("status.get", json!({"refresh": true})).await);
+    assert_eq!(comp(&c, "bridge").state, ComponentState::Warn);
+    assert!(comp(&c, "bridge").detail.contains("restarted at 09:41"), "{}", comp(&c, "bridge").detail);
+    r.bridge.set_restarted_ago(Some(Duration::from_secs(700)));
+    assert_eq!(comp(&status_of(&r.ok("status.get", json!({"refresh": true})).await), "bridge").state, ComponentState::Ok);
+    r.bridge.set_pawnio("missing");
+    let c = status_of(&r.ok("status.get", json!({"refresh": true})).await);
+    assert_eq!(comp(&c, "driver").state, ComponentState::Fail);
+    assert!(comp(&c, "driver").detail.contains("not installed"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bridge_too_old_for_status_leaves_driver_and_hwinfo_unknown_and_the_rest_alone() {
+    let mut r = rig_with(no_background_status).await;
+    r.bridge.set_status_error(Some(BridgeError::Command { error: "refused".into(), status: None }));
+    let c = status_of(&r.ok("status.get", json!({"refresh": true})).await);
+    for id in ["driver", "hwinfo"] {
+        assert_eq!(comp(&c, id).state, ComponentState::Off, "{id}");
+        assert!(comp(&c, id).detail.contains("too old"), "{}", comp(&c, id).detail);
+    }
+    assert_eq!(comp(&c, "bridge").state, ComponentState::Ok);
+    assert_eq!(comp(&c, "smu").state, ComponentState::Ok, "the SMU lamp comes from the probe (and the BIOS read), not from `status`");
+    // an answer that is not the contract shape is unknown too, never a crash
+    r.bridge.set_status_error(None);
+    r.bridge.set_status_report(json!({"pawnio": 7}));
+    let c = status_of(&r.ok("status.get", json!({"refresh": true})).await);
+    assert_eq!(comp(&c, "driver").state, ComponentState::Off);
+    assert!(comp(&c, "driver").detail.contains("not readable"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn status_subscribe_pushes_a_notification_when_something_changes_and_only_then() {
+    let mut r = rig_with(|c| c.status_tick = Duration::from_millis(60)).await;
+    // not subscribed: nothing is pushed, whatever changes
+    r.bridge.set_hwinfo("stale", Some(true), true);
+    assert!(r.notifications("status.update", Duration::from_millis(400)).await.is_empty(), "an unsubscribed client gets no status.update");
+    // subscribe, then change something
+    assert_eq!(r.ok("status.subscribe", json!({})).await["ok"], true);
+    let quiet = r.notifications("status.update", Duration::from_millis(400)).await;
+    assert!(quiet.is_empty(), "nothing changed since the subscription, so nothing is sent ({} sent)", quiet.len());
+    r.bridge.set_hwinfo("ok", None, true);
+    let got = r.notifications("status.update", Duration::from_millis(600)).await;
+    assert_eq!(got.len(), 1, "one change, one notification");
+    let c = status_of(&got[0]);
+    assert_eq!(comp(&c, "hwinfo").state, ComponentState::Ok);
+    assert_eq!(c.len(), 6, "the notification carries every component, not just the one that changed");
+    // another change, the other way
+    r.bridge.set_down(true);
+    let got = r.notifications("status.update", Duration::from_millis(600)).await;
+    assert!(!got.is_empty());
+    assert_eq!(comp(&status_of(got.last().unwrap()), "bridge").state, ComponentState::Fail);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn status_get_checks_its_params_and_there_is_no_way_to_act_on_hwinfo() {
+    let mut r = rig_with(no_background_status).await;
+    assert_eq!(r.err("status.get", json!({"refresh": "yes"})).await["code"], -32602);
+    assert_eq!(r.err("status.get", json!("yes")).await["code"], -32602);
+    assert!(r.call("status.get", Value::Null).await.get("result").is_some(), "no params at all is fine");
+    // the methods the first design considered do not exist: the status methods only read
+    for m in ["hwinfo.restart", "hwinfo.enable", "status.fix", "status.set"] {
+        assert_eq!(r.err(m, json!({})).await["code"], -32601, "{m}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

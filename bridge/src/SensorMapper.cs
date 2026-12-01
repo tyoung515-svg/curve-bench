@@ -34,12 +34,18 @@ namespace CurveBench.Bridge
         public double Value;
         public int Core = -1;   // -1 = no core field
         public RawSensor Source;
+        public string Device;       // 0.2: the hardware's own name (LHM hardware name) on cpu.* / gpu.* / drive.* readings; null = not sent
+        public bool Integrated;     // 0.2: true only on readings of an integrated GPU; false = field not sent
+        public string Origin;       // 0.2 fix: "lhm" | "hwinfo" on cpu.core.<n>.eff_clock / .vid and cpu.vid (JSON "source"); null = not sent
 
         public JObj ToJson()
         {
             JObj o = new JObj();
             o.Add("id", Id).Add("label", Label).Add("group", Group).Add("unit", Unit).Add("value", Value);
             if (Core >= 0) o.Add("core", Core);
+            o.AddIfSet("device", Device);
+            if (Integrated) o.Add("integrated", true);
+            o.AddIfSet("source", Origin);
             return o;
         }
     }
@@ -82,6 +88,21 @@ namespace CurveBench.Bridge
         public readonly HashSet<string> LatchedFans = new HashSet<string>();
 
         public bool WarnedUsage; // log the "cannot assign loads to cores" problem once, not every second
+        public bool WarnedVid;   // same for "per-core VID omitted"
+
+        /// <summary>HWiNFO's shared-memory table, set by the real backend before each Map call; null = HWiNFO is not there (or its map is stale).</summary>
+        public HwinfoTable Hwinfo;
+
+        /// <summary>CPU family from the OS (PROCESSOR_IDENTIFIER "Family 26" = 1Ah = Zen 5); 0 = unknown.</summary>
+        public int CpuFamily;
+        /// <summary>ZenStates-Core's codename ("GraniteRidge"), when known.</summary>
+        public string CpuCodename;
+
+        /// <summary>Zen 5 (family 1Ah, e.g. Granite Ridge): LibreHardwareMonitor's per-core VID is wrong there.</summary>
+        public bool IsZen5
+        {
+            get { return CpuFamily == 26 || (CpuCodename != null && CpuCodename.IndexOf("GraniteRidge", StringComparison.OrdinalIgnoreCase) >= 0); }
+        }
     }
 
     internal static class SensorMapper
@@ -98,6 +119,8 @@ namespace CurveBench.Bridge
         private static readonly Regex ReThreadLoad = new Regex(@"^CPU Core\s*#(\d+)\s+Thread\s*#(\d+)$", RegexOptions.IgnoreCase);
         private static readonly Regex ReCoreVid = new Regex(@"^Core\s*#(\d+)\s*VID$", RegexOptions.IgnoreCase);
         private static readonly Regex ReDimm = new Regex(@"^DIMM\s*#(\d+)$", RegexOptions.IgnoreCase);
+        private static readonly Regex ReCorePower = new Regex(@"^Core\s*#(\d+)\s*\(SMU\)$", RegexOptions.IgnoreCase);
+        private static readonly Regex ReGpuFan = new Regex(@"^GPU Fan(?:\s*#?(\d+))?$", RegexOptions.IgnoreCase);
 
         private sealed class Acc
         {
@@ -106,15 +129,17 @@ namespace CurveBench.Bridge
 
             public bool Has(string id) { return Seen.Contains(id); }
 
-            public void Add(string id, string label, string group, string unit, double value, int core, RawSensor src)
+            /// <summary>Add a reading; returns it, or null when it was not added (NaN / Infinity, or the id is already taken: first match wins).</summary>
+            public MappedReading Add(string id, string label, string group, string unit, double value, int core, RawSensor src)
             {
-                if (double.IsNaN(value) || double.IsInfinity(value)) return; // never emit NaN / "unknown as 0"
-                if (!Seen.Add(id)) return;                                   // first match wins
+                if (double.IsNaN(value) || double.IsInfinity(value)) return null; // never emit NaN / "unknown as 0"
+                if (!Seen.Add(id)) return null;                                    // first match wins
                 MappedReading r = new MappedReading();
                 r.Id = id; r.Label = label; r.Group = group; r.Unit = unit;
                 r.Value = value; r.Core = core; r.Source = src;
                 Out.Add(r);
                 if (src != null) src.MappedTo = id;
+                return r;
             }
         }
 
@@ -137,9 +162,10 @@ namespace CurveBench.Bridge
 
         // ---------------------------------------------------------------- rules (overrides and board profiles)
 
-        // Ids a rule may target: scalar readings whose LHM value needs no unit conversion.
+        // Ids a rule may target: scalar readings whose LHM value needs no unit conversion
+        // (so not mem.ram.*, gpu.<i>.vram.* and drive.<i>.read_total / write_total: those are scaled to bytes).
         private static readonly Regex ReRuleId = new Regex(
-            @"^(cpu\.(tctl|package_power|usage|vcore|vid|vsoc|vmisc|vddio)|cpu\.ccd\d+\.temp|cpu\.core\.\d+\.(usage|clock|eff_clock|vid)|mem\.dimm\.[A-Z]\d\.temp|gpu\.\d+\.(temp|hotspot|power|usage)|board\.(vrm|chipset|mb)\.temp|fan\.[a-z0-9_]+\.(rpm|duty)|drive\.\d+\.temp)$");
+            @"^(cpu\.(tctl|package_power|usage|vcore|vid|vsoc|vmisc|vddio)|cpu\.ccd\d+\.temp|cpu\.core\.\d+\.(usage|usage_min|clock|eff_clock|vid|power)|mem\.dimm\.[A-Z]\d\.temp|gpu\.\d+\.(temp|hotspot|power|usage|core_clock|mem_clock|vcore|mem_temp)|gpu\.\d+\.fan\.\d+\.rpm|board\.(vrm|chipset|mb)\.temp|fan\.[a-z0-9_]+\.(rpm|duty)|drive\.\d+\.temp)$");
         private static readonly Regex ReCoreId = new Regex(@"^cpu\.core\.(\d+)\.");
 
         public static bool RuleIdAllowed(string id) { return id != null && ReRuleId.IsMatch(id); }
@@ -147,11 +173,11 @@ namespace CurveBench.Bridge
         private static string UnitFor(string id)
         {
             if (id.EndsWith(".rpm", StringComparison.Ordinal)) return "rpm";
-            if (id.EndsWith(".temp", StringComparison.Ordinal) || id.EndsWith(".hotspot", StringComparison.Ordinal) || id == "cpu.tctl") return "C";
+            if (id.EndsWith(".temp", StringComparison.Ordinal) || id.EndsWith(".mem_temp", StringComparison.Ordinal) || id.EndsWith(".hotspot", StringComparison.Ordinal) || id == "cpu.tctl") return "C";
             if (id.EndsWith("power", StringComparison.Ordinal)) return "W";
-            if (id.EndsWith(".usage", StringComparison.Ordinal) || id == "cpu.usage" || id.EndsWith(".duty", StringComparison.Ordinal)) return "%";
+            if (id.EndsWith(".usage", StringComparison.Ordinal) || id.EndsWith(".usage_min", StringComparison.Ordinal) || id == "cpu.usage" || id.EndsWith(".duty", StringComparison.Ordinal)) return "%";
             if (id.EndsWith("clock", StringComparison.Ordinal)) return "MHz";
-            if (id.EndsWith(".vid", StringComparison.Ordinal) || id.StartsWith("cpu.v", StringComparison.Ordinal)) return "V";
+            if (id.EndsWith(".vid", StringComparison.Ordinal) || id.EndsWith(".vcore", StringComparison.Ordinal) || id.StartsWith("cpu.v", StringComparison.Ordinal)) return "V";
             return null;
         }
 
@@ -242,20 +268,56 @@ namespace CurveBench.Bridge
             List<RawSensor> rest = new List<RawSensor>();
             foreach (RawSensor r in raws) if (r.MappedTo == null) rest.Add(r);
 
-            MapCpu(rest, cfg, acc);
+            CpuPending pend = MapCpu(rest, cfg, acc);
             MapMemory(rest, cfg, acc);
             MapGpus(rest, acc);
             MapBoard(rest, cfg, acc);
+            MapHwinfoMemory(cfg, acc);   // after LHM: HWiNFO fills what LHM lacks (memory clocks, timings, PMIC rails; SOC/MISC/VDDIO on boards LHM cannot read)
+            FinishVid(pend, cfg, acc);   // after the board: whether LHM's per-core VID is believable depends on cpu.vcore
             MapStorage(rest, acc);
+            Annotate(acc.Out, raws);
             return acc.Out;
         }
 
-        // ---------------------------------------------------------------- CPU
-        private static void MapCpu(IList<RawSensor> raws, MapConfig cfg, Acc acc)
+        /// <summary>
+        /// 0.2 fields: `device` on every cpu.* / gpu.* / drive.* reading and `integrated` on readings of an integrated GPU.
+        /// Done in one pass over the finished list so readings claimed by an override or board profile get them too.
+        /// A cpu.* reading takes the name of the CPU package (the first Cpu hardware, the one MapCpu uses): that is also the case for
+        /// cpu.vid (derived, no single source) and for the Super I/O fallbacks cpu.vcore / cpu.vddio, whose own LHM hardware is the
+        /// board chip, not the CPU. gpu.* / drive.* take the hardware name of the sensor they came from.
+        /// </summary>
+        private static void Annotate(List<MappedReading> list, IList<RawSensor> raws)
         {
+            string cpuName = null;
+            foreach (RawSensor s in raws) { if (IsCpu(s)) { cpuName = s.HwName; break; } }
+            foreach (MappedReading r in list)
+            {
+                RawSensor src = r.Source;
+                string device = null;
+                if (r.Id.StartsWith("cpu.", StringComparison.Ordinal))
+                    device = (src != null && IsCpu(src)) ? src.HwName : cpuName;
+                else if (r.Id.StartsWith("gpu.", StringComparison.Ordinal) || r.Id.StartsWith("drive.", StringComparison.Ordinal))
+                    device = src != null ? src.HwName : null;
+                r.Device = string.IsNullOrEmpty(device) ? null : device;
+                r.Integrated = r.Id.StartsWith("gpu.", StringComparison.Ordinal) && src != null && IsGpu(src) && IsIntegratedGpu(src);
+            }
+        }
+
+        // ---------------------------------------------------------------- CPU
+
+        /// <summary>What MapCpu leaves for after the board sensors are mapped: the per-core VIDs LHM gave (whether to trust them depends on cpu.vcore).</summary>
+        private sealed class CpuPending
+        {
+            public readonly SortedDictionary<int, RawSensor> Vids = new SortedDictionary<int, RawSensor>();
+            public int CoreCap = int.MaxValue;
+        }
+
+        private static CpuPending MapCpu(IList<RawSensor> raws, MapConfig cfg, Acc acc)
+        {
+            CpuPending pend = new CpuPending();
             string cpuHw = null;
             foreach (RawSensor s in raws) { if (IsCpu(s)) { cpuHw = s.HwId; break; } } // first CPU package only
-            if (cpuHw == null) return;
+            if (cpuHw == null) return pend;
 
             // How many physical cores exist: the OS topology if we have it, else the number of per-core clock sensors.
             int clockCores = 0;
@@ -268,10 +330,11 @@ namespace CurveBench.Bridge
             int coreCap = int.MaxValue; // "never emit a core id >= cores"
             if (cfg.LogicalToCore != null) coreCap = Topology.CoreCount(cfg.LogicalToCore);
             else if (clockCores > 0) coreCap = clockCores;
+            pend.CoreCap = coreCap;
 
             List<KeyValuePair<int, RawSensor>> logicalLoads = new List<KeyValuePair<int, RawSensor>>();   // "CPU Core #k": k-1 = OS logical processor
-            SortedDictionary<int, List<RawSensor>> threadLoads = new SortedDictionary<int, List<RawSensor>>(); // "CPU Core #c Thread #t": c-1 = core
-            SortedDictionary<int, RawSensor> vids = new SortedDictionary<int, RawSensor>();
+            SortedDictionary<int, List<KeyValuePair<int, RawSensor>>> threadLoads = new SortedDictionary<int, List<KeyValuePair<int, RawSensor>>>(); // "CPU Core #c Thread #t": c-1 = core, t = thread number
+            SortedDictionary<int, RawSensor> effs = new SortedDictionary<int, RawSensor>();   // LHM "Core #n (Effective)" (the AVERAGE of the core's threads)
 
             foreach (RawSensor s in raws)
             {
@@ -294,6 +357,12 @@ namespace CurveBench.Bridge
                     case "Power":
                         if (n.Equals("Package", StringComparison.OrdinalIgnoreCase))
                             acc.Add("cpu.package_power", "CPU package power", "cpu", "W", R3(s.Value), -1, s);
+                        else if ((m = ReCorePower.Match(n)).Success)
+                        {
+                            // "Core #k (SMU)": same numbering and core cap as the per-core VID (LHM counts from 1, our ids from 0).
+                            int c = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) - 1;
+                            if (c >= 0 && c < coreCap) acc.Add("cpu.core." + c + ".power", "Core " + c + " power", "cores", "W", R3(s.Value), c, s);
+                        }
                         break;
 
                     case "Load":
@@ -304,9 +373,10 @@ namespace CurveBench.Bridge
                         else if ((m = ReThreadLoad.Match(n)).Success)
                         {
                             int c = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) - 1;
-                            List<RawSensor> l;
-                            if (!threadLoads.TryGetValue(c, out l)) { l = new List<RawSensor>(); threadLoads[c] = l; }
-                            l.Add(s);
+                            int t = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+                            List<KeyValuePair<int, RawSensor>> l;
+                            if (!threadLoads.TryGetValue(c, out l)) { l = new List<KeyValuePair<int, RawSensor>>(); threadLoads[c] = l; }
+                            l.Add(new KeyValuePair<int, RawSensor>(t, s));
                         }
                         break;
 
@@ -314,7 +384,7 @@ namespace CurveBench.Bridge
                         if ((m = ReCoreEff.Match(n)).Success)
                         {
                             int c = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) - 1;
-                            if (c >= 0 && c < coreCap) acc.Add("cpu.core." + c + ".eff_clock", "Core " + c + " effective", "cores", "MHz", R3(s.Value), c, s);
+                            if (c >= 0 && c < coreCap && !effs.ContainsKey(c)) effs[c] = s;
                         }
                         else if ((m = ReCoreClock.Match(n)).Success)
                         {
@@ -327,7 +397,7 @@ namespace CurveBench.Bridge
                         if ((m = ReCoreVid.Match(n)).Success)
                         {
                             int c = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) - 1;
-                            if (c >= 0 && c < coreCap && !vids.ContainsKey(c)) vids[c] = s;
+                            if (c >= 0 && c < coreCap && !pend.Vids.ContainsKey(c)) pend.Vids[c] = s;   // decided in FinishVid, once cpu.vcore is known
                         }
                         else if (n.StartsWith("Core", StringComparison.OrdinalIgnoreCase) && n.IndexOf("SVI", StringComparison.OrdinalIgnoreCase) >= 0)
                             acc.Add("cpu.vcore", "Vcore (SVI)", "volt", "V", R3(s.Value), -1, s);          // not seen on the 9950X (LHM gives only a Super I/O Vcore there)
@@ -339,19 +409,11 @@ namespace CurveBench.Bridge
                 }
             }
 
-            // Per-core VID, and cpu.vid = the highest of them (contract).
-            RawSensor bestVid = null;
-            foreach (KeyValuePair<int, RawSensor> kv in vids)
-            {
-                acc.Add("cpu.core." + kv.Key + ".vid", "Core " + kv.Key + " VID", "cores", "V", R3(kv.Value.Value), kv.Key, kv.Value);
-                if (bestVid == null || kv.Value.Value > bestVid.Value) bestVid = kv.Value;
-            }
-            if (bestVid != null) acc.Add("cpu.vid", "VID", "volt", "V", R3(bestVid.Value), -1, null); // source stays mapped to its own per-core id
-
-            // Per-core usage = the busiest of the core's logical processors (contract). LibreHardwareMonitor names its load sensors
-            // "CPU Core #1".."CPU Core #N" for the N *logical* processors in OS order, so the core of each one comes from the OS
-            // topology (GetLogicalProcessorInformationEx), never from an assumed 2n / 2n+1 layout.
-            SortedDictionary<int, double> coreUsage = new SortedDictionary<int, double>();
+            // Per-core usage = the busiest of the core's logical processors (contract), usage_min = the LEAST busy one. LibreHardwareMonitor
+            // names its load sensors "CPU Core #1".."CPU Core #N" for the N *logical* processors in OS order, so the core of each one comes from
+            // the OS topology (GetLogicalProcessorInformationEx), never from an assumed 2n / 2n+1 layout.
+            // coreThreads[core] = the core's thread loads in thread order (first = the lowest logical processor = HWiNFO's "T0").
+            SortedDictionary<int, SortedDictionary<int, double>> coreThreads = new SortedDictionary<int, SortedDictionary<int, double>>();
             Dictionary<int, List<RawSensor>> coreSources = new Dictionary<int, List<RawSensor>>();
             if (logicalLoads.Count > 0)
             {
@@ -364,7 +426,7 @@ namespace CurveBench.Bridge
                         int lp = kv.Key;
                         int core = (lp >= 0 && lp < cfg.LogicalToCore.Length) ? cfg.LogicalToCore[lp] : -1;
                         if (core < 0 || core >= coreCap) continue;
-                        AddUsage(coreUsage, coreSources, core, kv.Value);
+                        AddUsage(coreThreads, coreSources, core, lp, kv.Value);
                     }
                 }
                 else if (cfg.LogicalToCore == null && clockCores > 0 && logicalLoads.Count == clockCores)
@@ -372,29 +434,149 @@ namespace CurveBench.Bridge
                     // No OS topology, but there are exactly as many load sensors as per-core clocks: these are per-core already (no SMT).
                     mapped = true;
                     foreach (KeyValuePair<int, RawSensor> kv in logicalLoads)
-                        if (kv.Key >= 0 && kv.Key < coreCap) AddUsage(coreUsage, coreSources, kv.Key, kv.Value);
+                        if (kv.Key >= 0 && kv.Key < coreCap) AddUsage(coreThreads, coreSources, kv.Key, kv.Key, kv.Value);
                 }
                 // else: cannot tell which logical processor belongs to which core -> no per-core usage, rather than a guess.
                 if (!mapped && !cfg.WarnedUsage) { cfg.WarnedUsage = true; Program.Log("per-core usage skipped: " + logicalLoads.Count + " CPU load sensors cannot be assigned to cores (no matching OS topology)"); }
             }
-            foreach (KeyValuePair<int, List<RawSensor>> kv in threadLoads)
+            foreach (KeyValuePair<int, List<KeyValuePair<int, RawSensor>>> kv in threadLoads)
             {
                 if (kv.Key < 0 || kv.Key >= coreCap) continue;
-                foreach (RawSensor t in kv.Value) AddUsage(coreUsage, coreSources, kv.Key, t);
+                foreach (KeyValuePair<int, RawSensor> t in kv.Value) AddUsage(coreThreads, coreSources, kv.Key, t.Key, t.Value);
             }
-            foreach (KeyValuePair<int, double> kv in coreUsage)
+            foreach (KeyValuePair<int, SortedDictionary<int, double>> kv in coreThreads)
             {
+                double hi = double.MinValue, lo = double.MaxValue;
+                foreach (KeyValuePair<int, double> t in kv.Value) { if (t.Value > hi) hi = t.Value; if (t.Value < lo) lo = t.Value; }
                 string id = "cpu.core." + kv.Key + ".usage";
                 List<RawSensor> srcs = coreSources[kv.Key];
-                acc.Add(id, "Core " + kv.Key + " usage", "cores", "%", R3(kv.Value), kv.Key, srcs[0]);
+                acc.Add(id, "Core " + kv.Key + " usage", "cores", "%", R3(hi), kv.Key, srcs[0]);
                 foreach (RawSensor t in srcs) if (t.MappedTo == null) t.MappedTo = id;
+                // the less busy thread (equal to usage on a core with a single thread): a core is only a fair sample of clock stretching when both threads are busy
+                acc.Add("cpu.core." + kv.Key + ".usage_min", "Core " + kv.Key + " usage (less busy thread)", "cores", "%", R3(lo), kv.Key, null);
+            }
+
+            // Effective clock per core: HWiNFO's busier thread when its shared memory is there, else LHM's (which averages the two threads).
+            int effTop = coreCap == int.MaxValue ? MaxHwinfoCores : Math.Min(coreCap, MaxHwinfoCores);
+            for (int c = 0; c < effTop; c++)
+            {
+                string id = "cpu.core." + c + ".eff_clock";
+                if (acc.Has(id)) continue;   // claimed by a user override or the board profile: theirs
+                double hv;
+                SortedDictionary<int, double> th;
+                coreThreads.TryGetValue(c, out th);
+                if (cfg.Hwinfo != null && BusierThreadEff(cfg.Hwinfo, c, th, out hv))
+                {
+                    MappedReading r = acc.Add(id, "Core " + c + " effective", "cores", "MHz", R3(hv), c, null);
+                    if (r != null) r.Origin = "hwinfo";
+                }
+                else
+                {
+                    RawSensor raw;
+                    if (!effs.TryGetValue(c, out raw)) continue;
+                    MappedReading r = acc.Add(id, "Core " + c + " effective", "cores", "MHz", R3(raw.Value), c, raw);
+                    if (r != null) r.Origin = "lhm";
+                }
+            }
+            return pend;
+        }
+
+        private const int MaxHwinfoCores = 256;
+
+        /// <summary>
+        /// HWiNFO's effective clock of the core's busier thread. "Busier" = higher usage, from HWiNFO's own "Core N T0/T1 Usage" when it has
+        /// both, else from the LHM per-thread loads (<paramref name="lhmThreads"/>, in thread order); with no usage at all the higher of the
+        /// two clocks. A core with one thread (no SMT) has only T0.
+        /// </summary>
+        private static bool BusierThreadEff(HwinfoTable hw, int core, SortedDictionary<int, double> lhmThreads, out double mhz)
+        {
+            mhz = 0;
+            double e0, e1;
+            bool h0 = hw.ThreadEffClock(core, 0, out e0);
+            bool h1 = hw.ThreadEffClock(core, 1, out e1);
+            if (!h0 && !h1) return false;
+            if (!h1) { mhz = e0; return true; }
+            if (!h0) { mhz = e1; return true; }
+
+            double u0 = 0, u1 = 0;
+            bool haveUsage = hw.ThreadUsage(core, 0, out u0) && hw.ThreadUsage(core, 1, out u1);
+            if (!haveUsage && lhmThreads != null && lhmThreads.Count >= 2)
+            {
+                int i = 0;
+                foreach (KeyValuePair<int, double> kv in lhmThreads) { if (i == 0) u0 = kv.Value; else if (i == 1) u1 = kv.Value; i++; }
+                haveUsage = true;
+            }
+            if (haveUsage && u0 != u1) mhz = u1 > u0 ? e1 : e0;
+            else mhz = Math.Max(e0, e1);   // no usage, or a tie: the thread that actually ran shows the higher effective clock
+            return true;
+        }
+
+        /// <summary>
+        /// Per-core VID and cpu.vid (the highest of them). From HWiNFO when its shared memory has them (source "hwinfo"). Otherwise from
+        /// LibreHardwareMonitor, but only when that can be trusted: LHM's per-core VID is wrong on Zen 5 (0.22-0.33 V where HWiNFO shows
+        /// 1.28-1.30 V), so on Zen 5, or whenever a per-core VID is below 0.5 V while cpu.vcore is above 0.9 V, they are omitted. Absent, never 0.
+        /// </summary>
+        private static void FinishVid(CpuPending pend, MapConfig cfg, Acc acc)
+        {
+            if (cfg.Hwinfo != null)
+            {
+                SortedDictionary<int, double> hv = new SortedDictionary<int, double>();
+                int top = pend.CoreCap == int.MaxValue ? MaxHwinfoCores : Math.Min(pend.CoreCap, MaxHwinfoCores);
+                for (int c = 0; c < top; c++)
+                {
+                    double v;
+                    if (cfg.Hwinfo.CoreVid(c, out v)) hv[c] = v;
+                }
+                if (hv.Count > 0)
+                {
+                    double best = double.MinValue;
+                    foreach (KeyValuePair<int, double> kv in hv)
+                    {
+                        MappedReading r = acc.Add("cpu.core." + kv.Key + ".vid", "Core " + kv.Key + " VID", "cores", "V", R3(kv.Value), kv.Key, null);
+                        if (r != null) r.Origin = "hwinfo";
+                        if (kv.Value > best) best = kv.Value;
+                    }
+                    MappedReading pk = acc.Add("cpu.vid", "VID", "volt", "V", R3(best), -1, null);
+                    if (pk != null) pk.Origin = "hwinfo";
+                    return;
+                }
+            }
+            if (pend.Vids.Count == 0) return;
+
+            double vcore = double.NaN;
+            foreach (MappedReading m in acc.Out) if (m.Id == "cpu.vcore") { vcore = m.Value; break; }
+            bool low = false;
+            foreach (KeyValuePair<int, RawSensor> kv in pend.Vids) if (kv.Value.Value < 0.5) low = true;
+            if (cfg.IsZen5 || (low && vcore > 0.9))
+            {
+                if (!cfg.WarnedVid)
+                {
+                    cfg.WarnedVid = true;
+                    Program.Log("per-core VID omitted: LibreHardwareMonitor's per-core VID is wrong on Zen 5 (" + (cfg.IsZen5 ? "this CPU is Zen 5" : "it is below 0.5 V while Vcore is above 0.9 V") + "); start HWiNFO with Shared Memory Support on for it");
+                }
+                return;
+            }
+
+            // Per-core VID, and cpu.vid = the highest of them (contract).
+            RawSensor bestVid = null;
+            foreach (KeyValuePair<int, RawSensor> kv in pend.Vids)
+            {
+                MappedReading r = acc.Add("cpu.core." + kv.Key + ".vid", "Core " + kv.Key + " VID", "cores", "V", R3(kv.Value.Value), kv.Key, kv.Value);
+                if (r != null) r.Origin = "lhm";
+                if (bestVid == null || kv.Value.Value > bestVid.Value) bestVid = kv.Value;
+            }
+            if (bestVid != null)
+            {
+                MappedReading pk = acc.Add("cpu.vid", "VID", "volt", "V", R3(bestVid.Value), -1, null); // source stays mapped to its own per-core id
+                if (pk != null) pk.Origin = "lhm";
             }
         }
 
-        private static void AddUsage(SortedDictionary<int, double> usage, Dictionary<int, List<RawSensor>> sources, int core, RawSensor s)
+        private static void AddUsage(SortedDictionary<int, SortedDictionary<int, double>> threads, Dictionary<int, List<RawSensor>> sources, int core, int order, RawSensor s)
         {
-            double cur;
-            if (!usage.TryGetValue(core, out cur) || s.Value > cur) usage[core] = s.Value;
+            SortedDictionary<int, double> d;
+            if (!threads.TryGetValue(core, out d)) { d = new SortedDictionary<int, double>(); threads[core] = d; }
+            d[order] = s.Value;
             List<RawSensor> l;
             if (!sources.TryGetValue(core, out l)) { l = new List<RawSensor>(); sources[core] = l; }
             l.Add(s);
@@ -437,6 +619,88 @@ namespace CurveBench.Bridge
             }
         }
 
+        // ---------------------------------------------------------------- memory, from HWiNFO (Memory tab)
+
+        // "DDR5 DIMM [#1]: Kingston KF556C40-32 (P0 CHANNEL A/DIMM 1)": the index is the SPD position, the same one LHM's "DIMM #1" uses,
+        // so the board profile's dimm_slots table names it (owner's board: #1 -> A2, #3 -> B2).
+        private static readonly Regex ReHwDimm = new Regex(@"^DDR\d\s+DIMM\s*\[#(\d+)\]", RegexOptions.IgnoreCase);
+
+        private static void MapHwinfoMemory(MapConfig cfg, Acc acc)
+        {
+            HwinfoTable hw = cfg.Hwinfo;
+            if (hw == null) return;
+            string[] slots = cfg.DimmSlots ?? DefaultDimmSlots;
+            foreach (HwinfoReading r in hw.Readings)
+            {
+                if (double.IsNaN(r.Value) || double.IsInfinity(r.Value)) continue;
+                string sen = r.Sensor ?? "", lab = r.Label ?? "", unit = r.Unit ?? "";
+                string id = null, label = null, u = null, group = "mem";
+                double v = r.Value;
+                if (string.Equals(sen, "Memory Timings", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (lab == "Memory Clock" && r.Type == HwinfoTable.TypeClock && unit == "MHz") { id = "mem.mclk"; label = "Memory clock"; u = "MHz"; }
+                    else if (r.Type == HwinfoTable.TypeOther && unit == "T")
+                    {
+                        string t = null;
+                        switch (lab)
+                        {
+                            case "Tcas": t = "cl"; break;
+                            case "Trcd": t = "trcd"; break;
+                            case "Trp": t = "trp"; break;
+                            case "Tras": t = "tras"; break;
+                            case "Trc": t = "trc"; break;
+                            case "Trfc": t = "trfc"; break;
+                            case "Command Rate": t = "cr"; break;
+                        }
+                        if (t != null && v > 0) { id = "mem.timing." + t; label = lab; u = "clk"; }
+                    }
+                }
+                else if (HwinfoTable.IsFirstCpu(sen))
+                {
+                    if (lab == "Memory Controller Clock (UCLK)" && r.Type == HwinfoTable.TypeClock && unit == "MHz") { id = "mem.uclk"; label = "UCLK"; u = "MHz"; }
+                    else if (lab == "Infinity Fabric Clock (FCLK)" && r.Type == HwinfoTable.TypeClock && unit == "MHz") { id = "mem.fclk"; label = "FCLK"; u = "MHz"; }
+                    else if ((lab == "DRAM Read Bandwidth" || lab == "DRAM Write Bandwidth") && (unit == "GB/s" || unit == "MB/s"))
+                    {
+                        id = lab.IndexOf("Read", StringComparison.Ordinal) >= 0 ? "mem.bw.read" : "mem.bw.write";
+                        label = lab; u = "GB/s";
+                        if (unit == "MB/s") v = v / 1000.0;
+                    }
+                    else if (r.Type == HwinfoTable.TypeVolt && unit == "V" && lab.StartsWith("CPU VDDCR_SOC Voltage", StringComparison.OrdinalIgnoreCase)) { id = "cpu.vsoc"; label = "VDDCR_SOC"; u = "V"; group = "volt"; }
+                    else if (r.Type == HwinfoTable.TypeVolt && unit == "V" && lab.StartsWith("CPU VDD_MISC Voltage", StringComparison.OrdinalIgnoreCase)) { id = "cpu.vmisc"; label = "VDD_MISC"; u = "V"; group = "volt"; }
+                }
+                if (id == null && r.Type == HwinfoTable.TypeVolt && unit == "V" && lab.StartsWith("CPU VDDIO", StringComparison.OrdinalIgnoreCase))
+                {
+                    id = "cpu.vddio"; label = "CPU VDDIO"; u = "V"; group = "volt";
+                }
+                if (id == null)
+                {
+                    Match m = ReHwDimm.Match(sen);
+                    if (m.Success)
+                    {
+                        int idx = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+                        if (idx < 0 || idx >= slots.Length) continue;
+                        string p = "mem.dimm." + slots[idx] + ".", d = "DIMM " + slots[idx] + " ";
+                        if (r.Type == HwinfoTable.TypeVolt && unit == "V")
+                        {
+                            if (lab == "VDD (SWA) Voltage") { id = p + "vdd"; label = d + "VDD"; u = "V"; }
+                            else if (lab == "VDDQ (SWB) Voltage") { id = p + "vddq"; label = d + "VDDQ"; u = "V"; }
+                            else if (lab == "VPP (SWC) Voltage") { id = p + "vpp"; label = d + "VPP"; u = "V"; }
+                        }
+                        else if (r.Type == HwinfoTable.TypePower && unit == "W" && lab == "Total Power") { id = p + "power"; label = d + "power"; u = "W"; }
+                        else if (r.Type == HwinfoTable.TypeTemp && lab == "SPD Hub Temperature") { id = p + "temp"; label = "DIMM " + slots[idx]; u = "C"; }   // only where LHM gave none
+                        else if (r.Type == HwinfoTable.TypeOther)
+                        {
+                            string f = lab == "PMIC High Temperature" ? "pmic_hot" : lab == "PMIC Over Voltage" ? "pmic_ov" : lab == "PMIC Under Voltage" ? "pmic_uv" : null;
+                            if (f != null) { id = p + f; label = d + lab; u = "flag"; v = v != 0 ? 1 : 0; }
+                        }
+                    }
+                }
+                if (id == null) continue;
+                MappedReading mr = acc.Add(id, label, group, u, R3(v), -1, null);
+                if (mr != null) mr.Origin = "hwinfo";
+            }
+        }
+
         // ---------------------------------------------------------------- GPUs
         private static void MapGpus(IList<RawSensor> raws, Acc acc)
         {
@@ -459,6 +723,8 @@ namespace CurveBench.Bridge
                 string p = "gpu." + gi + ".";
                 RawSensor temp = null, hot = null, usage = null, vUsed = null, vTotal = null;
                 RawSensor pwrPackage = null, pwrPower = null, pwrAny = null;
+                RawSensor coreClock = null, memClock = null, vcore = null, memJunction = null, memTempAmd = null;
+                SortedDictionary<int, RawSensor> fans = new SortedDictionary<int, RawSensor>();   // k (1-based, as the contract) -> "GPU Fan k"
 
                 foreach (RawSensor s in raws)
                 {
@@ -469,6 +735,25 @@ namespace CurveBench.Bridge
                         case "Temperature":
                             if (n.Equals("GPU Core", StringComparison.OrdinalIgnoreCase) && temp == null) temp = s;
                             else if (n.Equals("GPU Hot Spot", StringComparison.OrdinalIgnoreCase) && hot == null) hot = s;
+                            else if (n.Equals("GPU Memory Junction", StringComparison.OrdinalIgnoreCase) && memJunction == null) memJunction = s;   // NVIDIA
+                            else if (s.HwKind == "GpuAmd" && n.Equals("GPU Memory", StringComparison.OrdinalIgnoreCase) && memTempAmd == null) memTempAmd = s; // AMD names it plainly (LHM 0.9.6 AmdGpu)
+                            break;
+                        case "Clock":
+                            if (n.Equals("GPU Core", StringComparison.OrdinalIgnoreCase) && coreClock == null) coreClock = s;
+                            else if (n.Equals("GPU Memory", StringComparison.OrdinalIgnoreCase) && memClock == null) memClock = s;
+                            break;
+                        case "Voltage": // NVIDIA: "GPU Core Voltage"; AMD (and Intel): "GPU Core". Other GPU voltages (GPU SoC, GPU Memory) are not vcore.
+                            if ((n.Equals("GPU Core Voltage", StringComparison.OrdinalIgnoreCase) || n.Equals("GPU Core", StringComparison.OrdinalIgnoreCase)) && vcore == null) vcore = s;
+                            break;
+                        case "Fan": // NVIDIA: "GPU Fan 1", "GPU Fan 2"; AMD: a single "GPU Fan" (= fan 1). Duty (type Control) is not part of the contract.
+                            {
+                                Match fm = ReGpuFan.Match(n);
+                                if (fm.Success)
+                                {
+                                    int k = fm.Groups[1].Success ? int.Parse(fm.Groups[1].Value, CultureInfo.InvariantCulture) : 1;
+                                    if (k >= 1 && !fans.ContainsKey(k)) fans[k] = s;
+                                }
+                            }
                             break;
                         case "Power":
                             if (n.Equals("GPU Package", StringComparison.OrdinalIgnoreCase)) { if (pwrPackage == null) pwrPackage = s; }
@@ -492,6 +777,15 @@ namespace CurveBench.Bridge
                 if (usage != null) acc.Add(p + "usage", "GPU usage", "gpu", "%", R3(usage.Value), -1, usage);
                 if (vUsed != null) acc.Add(p + "vram.used", "VRAM used", "gpu", "bytes", Math.Round(vUsed.Value * MiB), -1, vUsed);
                 if (vTotal != null) acc.Add(p + "vram.total", "VRAM total", "gpu", "bytes", Math.Round(vTotal.Value * MiB), -1, vTotal);
+
+                // 0.2 detail sensors
+                if (coreClock != null) acc.Add(p + "core_clock", "GPU core clock", "gpu", "MHz", R3(coreClock.Value), -1, coreClock);
+                if (memClock != null) acc.Add(p + "mem_clock", "GPU memory clock", "gpu", "MHz", R3(memClock.Value), -1, memClock);
+                if (vcore != null) acc.Add(p + "vcore", "GPU core voltage", "gpu", "V", R3(vcore.Value), -1, vcore);
+                RawSensor mt = memJunction ?? memTempAmd;
+                if (mt != null) acc.Add(p + "mem_temp", "GPU memory temperature", "gpu", "C", R3(mt.Value), -1, mt);
+                foreach (KeyValuePair<int, RawSensor> kv in fans)   // a fan at 0 rpm is a real reading (zero-rpm mode), unlike an empty board header
+                    acc.Add(p + "fan." + kv.Key + ".rpm", "GPU fan " + kv.Key, "gpu", "rpm", Math.Round(kv.Value.Value), -1, kv.Value);
             }
         }
 
@@ -605,12 +899,27 @@ namespace CurveBench.Bridge
             });
             Dictionary<string, int> nameCount = new Dictionary<string, int>();
             foreach (string id in ids) { string nm = best[id].HwName ?? ""; int c; nameCount.TryGetValue(nm, out c); nameCount[nm] = c + 1; }
+
+            // 0.2: lifetime host reads / writes (SMART). LHM type Data = GiB (2^30 bytes); the NVMe path computes
+            // DataUnitsRead * 512000 / 2^30 and truncates to a whole number, so the bytes are exact to +-1 GiB. See SENSOR-MAP.md.
+            Dictionary<string, RawSensor> dataRead = new Dictionary<string, RawSensor>();
+            Dictionary<string, RawSensor> dataWritten = new Dictionary<string, RawSensor>();
+            foreach (RawSensor s in raws)
+            {
+                if (s.HwKind != "Storage" || s.Type != "Data") continue;
+                if (string.Equals(s.Name, "Data Read", StringComparison.OrdinalIgnoreCase) && !dataRead.ContainsKey(s.HwId)) dataRead[s.HwId] = s;
+                else if (string.Equals(s.Name, "Data Written", StringComparison.OrdinalIgnoreCase) && !dataWritten.ContainsKey(s.HwId)) dataWritten[s.HwId] = s;
+            }
+
             for (int i = 0; i < ids.Count; i++)
             {
                 RawSensor t = best[ids[i]];
                 string label = string.IsNullOrEmpty(t.HwName) ? "Drive " + i : t.HwName;
                 if (nameCount[t.HwName ?? ""] > 1) label += " #" + i;   // two identical models: tell them apart
                 acc.Add("drive." + i + ".temp", label, "drives", "C", R3(t.Value), -1, t);
+                RawSensor rd, wr;
+                if (dataRead.TryGetValue(ids[i], out rd)) acc.Add("drive." + i + ".read_total", label + " total read", "drives", "bytes", Math.Round(rd.Value * GiB), -1, rd);
+                if (dataWritten.TryGetValue(ids[i], out wr)) acc.Add("drive." + i + ".write_total", label + " total written", "drives", "bytes", Math.Round(wr.Value * GiB), -1, wr);
             }
         }
     }

@@ -46,3 +46,37 @@ export function newestFirst<T extends { ts: string }>(rows: T[]): T[] {
 
 /** MHz to a GHz string with 2 decimals. */
 export const ghz = (mhz: number): string => (mhz / 1000).toFixed(2);
+
+const MIB = 1024 * 1024;
+const TIB = GIB * 1024;
+
+/** Unit for a throughput axis: pick it from the largest value so the tick labels stay short. */
+export function rateUnit(maxBytesPerSec: number): { div: number; unit: string } {
+  if (maxBytesPerSec >= GIB) return { div: GIB, unit: "GB/s" };
+  if (maxBytesPerSec >= MIB) return { div: MIB, unit: "MB/s" };
+  return { div: 1024, unit: "KB/s" };
+}
+
+/** "412 MB/s", "1.20 GB/s", "35 KB/s", "0 KB/s". Same 1024 base the UI uses for GB elsewhere. */
+export function rateText(bytesPerSec: number): string {
+  if (bytesPerSec >= GIB) return `${(bytesPerSec / GIB).toFixed(2)} GB/s`;
+  if (bytesPerSec >= 100 * MIB) return `${Math.round(bytesPerSec / MIB)} MB/s`;
+  if (bytesPerSec >= MIB) return `${(bytesPerSec / MIB).toFixed(1)} MB/s`;
+  return `${Math.round(bytesPerSec / 1024)} KB/s`;
+}
+
+/** Lifetime totals: "812 GB", "31.2 TB". */
+export function bytesText(bytes: number): string {
+  if (bytes >= TIB) return `${(bytes / TIB).toFixed(bytes >= 10 * TIB ? 1 : 2)} TB`;
+  if (bytes >= GIB) return `${Math.round(bytes / GIB)} GB`;
+  return `${Math.round(bytes / MIB)} MB`;
+}
+
+/** Axis label for "this long before the newest sample": now, -30 s, -2 min. */
+export function agoText(ms: number): string {
+  const s = Math.round(Math.abs(ms) / 1000);
+  if (s === 0) return "now";
+  if (s < 60) return `-${s} s`;
+  if (s % 60 === 0) return `-${s / 60} min`;
+  return `-${Math.floor(s / 60)}:${p2(s % 60)}`;
+}

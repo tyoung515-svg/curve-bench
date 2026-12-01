@@ -177,7 +177,7 @@ impl Client {
 #[tokio::test(flavor = "multi_thread")]
 async fn every_method_over_a_real_pipe() {
     let data = tempfile::tempdir().unwrap();
-    let b = Benchd::spawn(data.path(), &["--fake-events-ms", "300", "--fake-run-secs", "60"]);
+    let b = Benchd::spawn(data.path(), &["--fake-events-ms", "300", "--fake-run-secs", "60", "--status-ms", "200"]);
     let mut c = Client::connect(&b.pipe).await;
 
     // --- system.info (probed through the bridge process)
@@ -221,6 +221,20 @@ async fn every_method_over_a_real_pipe() {
     assert_eq!(c.err("smu.send", json!({})).await["code"], err::LIMIT_REFUSED);
     assert_eq!(c.err("nvram.write", json!({})).await["code"], err::LIMIT_REFUSED);
     assert_eq!(c.err("nothing.here", json!({})).await["code"], -32601);
+
+    // --- gpu.memory: benchd --fake answers from the made-up demo processes (the real counters stay off in fake mode)
+    let gm: GpuMemory = serde_json::from_value(c.ok("gpu.memory", json!({})).await).unwrap();
+    assert_eq!(gm.adapters.iter().filter_map(|a| a.gpu).collect::<Vec<_>>(), vec![0, 1], "both adapters match gpu.0 and gpu.1 of the fake sensors");
+    assert!(gm.adapters[0].processes.iter().all(|p| p.name.as_deref().is_some()));
+
+    // --- status lamps (through the real bridge process: the `status` command goes over its stdin like every other read)
+    let st: StatusResult = serde_json::from_value(c.ok("status.get", json!({})).await).unwrap();
+    let state_of = |id: &str| st.components.iter().find(|x| x.id == id).unwrap_or_else(|| panic!("no {id}")).state;
+    assert_eq!(st.components.len(), 6);
+    assert_eq!((state_of("bridge"), state_of("driver"), state_of("hwinfo"), state_of("events")), (ComponentState::Ok, ComponentState::Ok, ComponentState::Ok, ComponentState::Ok));
+    assert_eq!(state_of("smu"), ComponentState::Ok, "Curve Shaper is unsupported on SMU 98.82.0 but the BIOS read supplies it");
+    assert_eq!(c.ok("status.subscribe", json!({})).await["ok"], true);
+    assert_eq!(c.err("hwinfo.restart", json!({})).await["code"], -32601, "nothing acts on HWiNFO");
 
     // --- events
     let evs: Vec<Event> = serde_json::from_value(c.ok("events.list", json!({})).await["events"].clone()).unwrap();
@@ -382,6 +396,7 @@ async fn a_crashing_bridge_is_restarted_and_a_dead_one_reports_down_over_the_pip
     let b = Benchd::spawn(data.path(), &["--bridge-arg", "--crash-after", "--bridge-arg", "6", "--bridge-timeout-ms", "1500"]);
     let mut c = Client::connect(&b.pipe).await;
     c.ok("events.subscribe", json!({})).await;
+    c.ok("status.subscribe", json!({})).await;
     // keep asking until the bridge has died twice
     let mut down_seen = false;
     for _ in 0..60 {
@@ -395,6 +410,24 @@ async fn a_crashing_bridge_is_restarted_and_a_dead_one_reports_down_over_the_pip
     assert!(down_seen, "the bridge never went down");
     let info: SystemInfo = serde_json::from_value(c.ok("system.info", json!({})).await).unwrap();
     assert_eq!(info.bridge, "down");
+    // the bridge lamp: a fault, with the supervisor's reason, and what needs the bridge is unknown rather than red
+    let st: StatusResult = serde_json::from_value(c.ok("status.get", json!({"refresh": true})).await).unwrap();
+    let get = |id: &str| st.components.iter().find(|x| x.id == id).unwrap().clone();
+    assert_eq!(get("bridge").state, ComponentState::Fail);
+    assert!(get("bridge").detail.contains("failed again after its one restart") && get("bridge").detail.contains("until benchd restarts"), "{}", get("bridge").detail);
+    assert_eq!((get("driver").state, get("hwinfo").state, get("smu").state), (ComponentState::Off, ComponentState::Off, ComponentState::Off));
+    // and the subscriber was told, without asking
+    let mut told = false;
+    for _ in 0..20 {
+        if let Some(u) = c.note("status.update", Duration::from_millis(500)).await {
+            let r: StatusResult = serde_json::from_value(u).unwrap();
+            if r.components.iter().any(|x| x.id == "bridge" && x.state == ComponentState::Fail) {
+                told = true;
+                break;
+            }
+        }
+    }
+    assert!(told, "no status.update with the bridge down");
     // a bridge_down event reached the subscriber and the event list
     let mut got_event = false;
     for _ in 0..20 {
@@ -426,7 +459,7 @@ fn the_cli_refuses_to_run_without_console_and_knows_its_commands() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("unknown option"));
     let out = Command::new(exe).arg("version").output().unwrap();
-    assert!(String::from_utf8_lossy(&out.stdout).starts_with("benchd 0.1.0"));
+    assert!(String::from_utf8_lossy(&out.stdout).starts_with("benchd 0.2.0-preview"));
     // `service` started from a console must fail cleanly (it is the SCM's entry point), not register anything
     let out = Command::new(exe).arg("service").output().unwrap();
     assert!(!out.status.success());
@@ -503,10 +536,10 @@ async fn a_default_run_uses_the_real_backends_and_never_fakes() {
     }
 
     // Bench: the real runner (cb-bench). The fake's list is catch + idle-transition and carries an approved CoreCycler
-    // recipe; the real one has the four built-ins and, with no tool folder configured, no recipe at all.
+    // recipe; the real one has the built-ins (and the three overnight soaks) and, with no tool folder configured, no recipe at all.
     let t = c.ok("bench.tests", json!({})).await;
     let ids: Vec<&str> = t["builtin"].as_array().unwrap().iter().map(|d| d["id"].as_str().unwrap()).collect();
-    assert_eq!(ids, ["catch", "screen", "idle", "vmap"]);
+    assert_eq!(ids, ["catch", "screen", "idle", "vmap", "probe", "soak_light", "soak_idle", "soak_heavy"]);
     assert!(t["recipes"].as_array().unwrap().iter().all(|r| r["approved_by"].is_null()), "nothing is approved in a fresh data folder: {t}");
     assert!(b.data.join("recipes").is_dir(), "the recipes folder is <data dir>/recipes");
 
@@ -621,7 +654,7 @@ async fn a_built_in_runs_through_the_real_runner_over_the_pipe() {
 
     let t = c.ok("bench.tests", json!({})).await;
     let ids: Vec<&str> = t["builtin"].as_array().unwrap().iter().map(|d| d["id"].as_str().unwrap()).collect();
-    assert_eq!(ids, ["catch", "screen", "idle", "vmap"]);
+    assert_eq!(ids, ["catch", "screen", "idle", "vmap", "probe", "soak_light", "soak_idle", "soak_heavy"]);
     // bad params are -32602 from the runner's own validation, and the slot stays free
     assert_eq!(c.err("bench.run", json!({"test": "catch", "params": {"rounds": 0}})).await["code"], -32602);
     assert_eq!(c.err("bench.run", json!({"test": "nope"})).await["code"], err::NOT_FOUND);

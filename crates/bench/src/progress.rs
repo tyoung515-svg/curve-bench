@@ -82,9 +82,22 @@ impl Reporter {
 
     /// New percent and crumb text. Sent to the sink at most once per `interval`.
     pub fn update(&self, pct: f64, crumb: String) {
+        self.update_inner(pct, crumb, None);
+    }
+
+    /// Like [`Reporter::update`], and the run's `result` becomes `{"live": live}` until the run ends (overnight soaks: cycle, phase,
+    /// elapsed and remaining time; see `cb_types::SoakLive`). The terminal state replaces it.
+    pub fn update_live(&self, pct: f64, crumb: String, live: Value) {
+        self.update_inner(pct, crumb, Some(live));
+    }
+
+    fn update_inner(&self, pct: f64, crumb: String, live: Option<Value>) {
         let mut g = self.inner.lock().unwrap();
         g.entry.progress.pct = pct.clamp(0.0, 100.0);
         g.entry.progress.crumb = crumb;
+        if let Some(l) = live {
+            g.entry.progress.result = Some(serde_json::json!({ "live": l }));
+        }
         if g.last_journal.elapsed() >= JOURNAL_REFRESH {
             g.last_journal = Instant::now();
             let _ = self.journal.write(&g.entry);
@@ -130,5 +143,27 @@ impl Reporter {
         g.published = p.clone();
         drop(g);
         self.sink.emit(&p);
+    }
+}
+
+/// What the recipe engine needs from whoever is watching a run: when it began, the tool's pid, and progress. The run's own
+/// [`Reporter`] is one; an overnight soak puts its own between the engine and the reporter so that the engine's per-iteration
+/// numbers become the soak's.
+pub trait RunTap: Send + Sync {
+    /// RFC 3339 time events are counted from.
+    fn started(&self) -> String;
+    fn set_pid(&self, pid: u32);
+    fn update(&self, pct: f64, crumb: String);
+}
+
+impl RunTap for Reporter {
+    fn started(&self) -> String {
+        Reporter::started(self)
+    }
+    fn set_pid(&self, pid: u32) {
+        Reporter::set_pid(self, pid)
+    }
+    fn update(&self, pct: f64, crumb: String) {
+        Reporter::update(self, pct, crumb)
     }
 }

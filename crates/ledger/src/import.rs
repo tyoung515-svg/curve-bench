@@ -14,7 +14,8 @@
 //!   the [`ImportReport`], never silently resolved.
 //! * each boot note `ev[n]` -> event row `<boot>-ev<n>` (kind `event`, ts = the boot time, `ts_precision: "boot"`, since
 //!   the notes carry no time of their own)
-//! * memory boots (`mem.boots`, e.g. `M0`) -> profile rows with `domain: "memory"`
+//! * memory boots (`mem.boots`, e.g. `M0`) -> profile rows with `domain: "memory"` (kept off the CPU profile timeline)
+//! * `mem.kit` (+ `mem.plan`, `mem.ack`, `mem.known`) -> one event row `mem-kit` (`domain: "memory"`, `t: "kit"`)
 //!
 //! Re-import is idempotent: a row whose id is already stored is left alone (and reported if the stored copy differs).
 
@@ -77,6 +78,8 @@ pub struct ImportReport {
     pub public_boots_read: usize,
     pub public_notes_read: usize,
     pub memory_boots_read: usize,
+    /// `mem.kit` was found and became the `mem-kit` event row.
+    pub memory_kit_read: bool,
     pub built: Counts,
     pub inserted: Counts,
     pub already_present: Counts,
@@ -372,6 +375,40 @@ pub fn build_rows(dir: &Path, opts: &ImportOptions) -> Result<(Built, ImportRepo
     rows.extend(profile_rows.into_iter().map(|(_, r, o)| (r, o)));
     rows.extend(event_rows.into_iter().map(|(_, _, r, o)| (r, o)));
 
+    // the memory kit (and the plan's skip list, rail acknowledgements, the known-good boot) as ONE event row `mem-kit`,
+    // dated at the first memory boot: the Memory tab reads the newest `t: "kit"` row. A later edit is a new row, never an update.
+    if let Some(kit) = tune.as_ref().and_then(|(t, _)| t.pointer("/mem/kit")).filter(|k| k.is_object()) {
+        let first = mem_boots
+            .iter()
+            .filter_map(|b| resolve_when(str_of(b, "when").unwrap_or(""), opts))
+            .min();
+        match first {
+            Some(t) => {
+                let m = tune.as_ref().and_then(|(t, _)| t.get("mem")).cloned().unwrap_or(Value::Null);
+                rows.push((
+                    LedgerRow {
+                        id: "mem-kit".into(),
+                        kind: "event".into(),
+                        ts: show(t, opts.utc_offset),
+                        profile: None,
+                        data: json!({
+                            "domain": "memory",
+                            "t": "kit",
+                            "kit": kit,
+                            "plan": m.get("plan").cloned().unwrap_or(Value::Null),
+                            "ack": m.get("ack").cloned().unwrap_or(Value::Null),
+                            "known": m.get("known").cloned().unwrap_or(Value::Null),
+                            "ts_precision": "boot",
+                        }),
+                    },
+                    tune_origin.clone(),
+                ));
+                rep.memory_kit_read = true;
+            }
+            None => rep.warnings.push("mem.kit found but no memory boot with a readable time; kit not imported".into()),
+        }
+    }
+
     if let Some((t, _)) = &tune {
         for k in [
             "backoff", "cores", "example", "known", "limits", "machine", "mem", "rev", "shaper",
@@ -379,7 +416,7 @@ pub fn build_rows(dir: &Path, opts: &ImportOptions) -> Result<(Built, ImportRepo
         ] {
             if t.get(k).is_some() {
                 rep.not_imported.push(if k == "mem" {
-                    "mem (everything except mem.boots)".to_string()
+                    "mem.cur, mem.res (working state; boots, kit, plan, ack and known are imported)".to_string()
                 } else {
                     k.to_string()
                 });

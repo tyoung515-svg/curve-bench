@@ -22,6 +22,13 @@ namespace CurveBench.Bridge
             return this;
         }
 
+        /// <summary>Add an optional string field: a null or empty value leaves the key out of the JSON altogether.</summary>
+        public JObj AddIfSet(string key, string value)
+        {
+            if (!string.IsNullOrEmpty(value)) _items.Add(new KeyValuePair<string, object>(key, value));
+            return this;
+        }
+
         public int Count { get { return _items.Count; } }
 
         public IEnumerator<KeyValuePair<string, object>> GetEnumerator() { return _items.GetEnumerator(); }

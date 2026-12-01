@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
-export type Route = "monitor" | "tune" | "bench";
-const ROUTES: Route[] = ["monitor", "tune", "bench"];
+export type Route = "monitor" | "tune" | "bench" | "memory" | "ledger";
+const ROUTES: Route[] = ["monitor", "tune", "bench", "memory", "ledger"];
 
 export function parseRoute(hash: string): Route {
   const m = /^#\/?([a-z]+)/.exec(hash);

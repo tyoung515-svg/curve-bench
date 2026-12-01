@@ -50,6 +50,7 @@ run --console options
   --poll-ms N             sensor poll period (default 1000, minimum 250)
   --stats-persist-secs N  how often stats.json is written (default 60)
   --watchdog-secs N       how often the run deadline is checked (default 5)
+  --status-ms N           how often the status lamps are re-checked and pushed to status.subscribe clients (default 2000, minimum 50)
   --exit-on-stdin-eof     shut down cleanly when stdin closes (for test harnesses)
 
 import-ledger: <dir> is the ledger-export folder (it holds old\\ and public\\). The database is <data dir>\\ledger.db unless --db
@@ -137,7 +138,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
         &[
             "--pipe-name", "--socket", "--data-dir", "--bridge", "--bridge-exe", "--bridge-arg", "--bridge-timeout-ms", "--owner-sid",
             "--fake-events-ms", "--fake-run-secs", "--poll-ms", "--stats-persist-secs", "--watchdog-secs", "--layouts-dir", "--nvram-file",
-            "--bench-tick-ms", "--corecycler-dir", "--cinebench-r23-exe",
+            "--bench-tick-ms", "--corecycler-dir", "--cinebench-r23-exe", "--status-ms",
         ],
         &["--console", "--fake", "--fake-bench", "--bench-no-load", "--exit-on-stdin-eof"],
     )?;
@@ -183,6 +184,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     o.poll_ms = f.number("--poll-ms")?;
     o.stats_persist_secs = f.number("--stats-persist-secs")?;
     o.watchdog_secs = f.number("--watchdog-secs")?;
+    o.status_ms = f.number("--status-ms")?;
     o.allow_current_user = true;
     o.print_ready = true;
     let exit_on_eof = f.switch("--exit-on-stdin-eof");

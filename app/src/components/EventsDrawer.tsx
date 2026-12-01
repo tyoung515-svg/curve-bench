@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { BAND_NOTE, faultAdvice, faultBand, isFaultKind } from "../lib/faultband";
 import { clockTime, dayTime, newestFirst } from "../lib/format";
 import { setUi, useStore } from "../lib/store";
 import type { CbEvent } from "../lib/types";
@@ -9,6 +11,26 @@ export function eventFacts(e: CbEvent): string {
   if (e.bank !== undefined) parts.push(`bank ${e.bank}${e.bank_name ? `, ${e.bank_name}` : ""}`);
   if (e.status) parts.push(`status ${e.status}`);
   return parts.join(" · ");
+}
+
+/** WHEA and crash events say where on the Curve Shaper's axis they happened, as far as the samples and the ledger can tell (a guess, and it says so). */
+function EventBand({ e }: { e: CbEvent }) {
+  const history = useStore((s) => s.history);
+  const runs = useStore((s) => s.runs);
+  const co = useStore((s) => s.live.data?.co ?? s.bios.data?.co ?? null);
+  const band = useMemo(() => faultBand(e.ts, history, runs, e.kind), [e.ts, e.kind, history, runs]);
+  const coNow = e.core !== undefined && co ? (co[e.core] ?? null) : null;
+  return (
+    <span className="detail ev-band" aria-label="Band of this fault">
+      <span className={band.kind === "unknown" ? "tag tag-off" : band.kind === "high" ? "tag tag-fail" : "tag tag-warn"} title={BAND_NOTE}>
+        {band.label}
+      </span>
+      <span>{faultAdvice(band, { core: e.core ?? null, co: coNow })}</span>
+      <span className="note-3" title={BAND_NOTE}>
+        A guess: {band.detail}.
+      </span>
+    </span>
+  );
 }
 
 function EventCard({ e }: { e: CbEvent }) {
@@ -23,6 +45,7 @@ function EventCard({ e }: { e: CbEvent }) {
         {facts && <span className="mono">{facts}. </span>}
         {e.detail}
       </span>
+      {isFaultKind(e.kind) && <EventBand e={e} />}
       <span className="note-3">{e.profile ? `Profile ${e.profile} · ` : ""}already in the ledger</span>
     </div>
   );

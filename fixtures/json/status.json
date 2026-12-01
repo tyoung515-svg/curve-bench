@@ -1,0 +1,10 @@
+{
+  "components": [
+    {"id": "bridge", "label": "Sensor bridge", "state": "ok", "detail": "cb-bridge is running.", "since": "2026-12-01T08:00:02+07:00", "optional": false},
+    {"id": "driver", "label": "PawnIO driver", "state": "ok", "detail": "PawnIO driver is loaded.", "since": "2026-12-01T08:00:03+07:00", "optional": false},
+    {"id": "hwinfo", "label": "HWiNFO shared memory", "state": "ok", "detail": "Sharing live data. Per-core VID and effective clocks come from HWiNFO.", "since": "2026-12-01T08:02:11+07:00", "optional": true},
+    {"id": "events", "label": "Event log watch", "state": "ok", "detail": "Watching the Windows event log for WHEA and Kernel-Power events.", "since": "2026-12-01T08:00:04+07:00", "optional": false},
+    {"id": "bios", "label": "BIOS settings (NVRAM)", "state": "ok", "detail": "BIOS settings read OK (layout asus-ocmr/1804).", "since": "2026-12-01T08:00:04+07:00", "optional": false},
+    {"id": "smu", "label": "SMU access", "state": "ok", "detail": "CO from SMU, Shaper from BIOS (SMU 98.82.0).", "since": "2026-12-01T08:00:05+07:00", "optional": false}
+  ]
+}

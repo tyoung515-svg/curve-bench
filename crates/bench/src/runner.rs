@@ -8,10 +8,12 @@ use crate::error::{BenchError, Result};
 use crate::journal::Journal;
 use crate::load::LoadDriver;
 use crate::plan::{self, BUILTIN_IDS};
+use crate::power::{NullPower, Power};
 use crate::progress::Reporter;
 use crate::recipe::RecipeStore;
 use crate::recipe_run::{self, RecipeEnv};
 use crate::shipped::{self, ShippedStatus};
+use crate::soak::{self, HeavyEnv, SoakKind};
 use crate::util::StopFlag;
 use cb_types::{EventKind, Recipe, RunProgress, RunState, TestDef};
 use serde::{Deserialize, Serialize};
@@ -46,6 +48,8 @@ struct Active {
 enum Job {
     Builtin(plan::Plan),
     Recipe(Recipe),
+    /// `soak_heavy`: the plan (time and recipe id) and the recipe, verified, that every iteration launches.
+    Heavy { plan: plan::Plan, recipe: Recipe },
 }
 
 pub struct BenchRunner {
@@ -57,6 +61,8 @@ pub struct BenchRunner {
     history: Arc<Mutex<VecDeque<RunProgress>>>,
     live: Arc<Mutex<Option<Arc<Reporter>>>>,
     counter: AtomicU64,
+    /// Keep-awake and power-plan facts for the overnight soaks. `NullPower` until [`BenchRunner::with_power`].
+    power: Arc<dyn Power>,
 }
 
 const HISTORY: usize = 32;
@@ -74,7 +80,14 @@ impl BenchRunner {
             history: Arc::new(Mutex::new(VecDeque::new())),
             live: Arc::new(Mutex::new(None)),
             counter: AtomicU64::new(1),
+            power: Arc::new(NullPower),
         }
+    }
+
+    /// Give the runner the power control of this machine (`power::system_power()` in production, a fake in tests).
+    pub fn with_power(mut self, power: Arc<dyn Power>) -> Self {
+        self.power = power;
+        self
     }
 
     pub fn config(&self) -> &BenchConfig {
@@ -104,7 +117,24 @@ impl BenchRunner {
             if test == "vmap" && self.b.sensors.snapshot().is_none() {
                 return Err(BenchError::SensorsDown("the voltage / clock map needs sensor readings".into()));
             }
-            Job::Builtin(plan)
+            if test == "probe" && self.b.sensors.snapshot().is_none() {
+                return Err(BenchError::SensorsDown("the core probe needs sensor readings".into()));
+            }
+            // the `low` probe caps the power plan's maximum processor state: refuse it up front where that cannot be read (nothing is changed here)
+            if let Some(pct) = plan.probe.as_ref().and_then(|p| p.load.cap_pct()) {
+                self.power.max_cpu_state(None).map_err(|e| BenchError::invalid(format!("load \"low\" ({pct} %) needs the power plan's maximum processor state: {e}")))?;
+            }
+            if SoakKind::from_test(test).is_some() && self.b.sensors.snapshot().is_none() {
+                return Err(BenchError::SensorsDown("an overnight soak needs sensor readings (it watches the temperature all night)".into()));
+            }
+            if test == "soak_heavy" {
+                // the recipe it names must exist, be approved and be unchanged since approval: the same check as any recipe launch
+                let id = plan.soak.as_ref().and_then(|s| s.recipe.clone()).unwrap_or_default();
+                let recipe = self.store.verify_for_run(&id)?;
+                Job::Heavy { plan, recipe }
+            } else {
+                Job::Builtin(plan)
+            }
         } else {
             match params {
                 Value::Null => {}
@@ -126,6 +156,20 @@ impl BenchRunner {
         self.start_job(&id, &Value::Null, profile, Job::Recipe(recipe))
     }
 
+    /// `bench.run` of `soak_heavy` with the recipe benchd has already verified and holds in hand: it is checked against the runner's
+    /// approval record (`RecipeStore::verify_object`), and THIS object is what every iteration launches.
+    pub fn run_soak_heavy(&self, recipe: Recipe, params: &Value, profile: Option<&str>) -> Result<String> {
+        let plan = plan::build_plan("soak_heavy", params, &self.cfg)?;
+        if plan.soak.as_ref().and_then(|s| s.recipe.as_deref()) != Some(recipe.id.as_str()) {
+            return Err(BenchError::invalid(format!("recipe {} was handed over, but the params name another one", recipe.id)));
+        }
+        if self.b.sensors.snapshot().is_none() {
+            return Err(BenchError::SensorsDown("an overnight soak needs sensor readings (it watches the temperature all night)".into()));
+        }
+        self.store.verify_object(&recipe)?;
+        self.start_job("soak_heavy", params, profile, Job::Heavy { plan, recipe })
+    }
+
     fn start_job(&self, test: &str, params: &Value, profile: Option<&str>, job: Job) -> Result<String> {
         self.journal.prune(500);
         let run_id = format!("run-{}-{}", crate::util::file_stamp(), self.counter.fetch_add(1, Ordering::SeqCst));
@@ -145,13 +189,20 @@ impl BenchRunner {
         let profile_s = profile.unwrap_or("X").to_string();
         let (cfg, b) = (self.cfg.clone(), self.b.clone());
         let (active, history, live) = (self.active.clone(), self.history.clone(), self.live.clone());
+        let (power, store) = (self.power.clone(), self.store.clone());
         let rep = reporter.clone();
         let rid = run_id.clone();
         let spawn = std::thread::Builder::new().name(format!("cb-bench-{run_id}")).spawn(move || {
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match job {
                 Job::Builtin(plan) => {
-                    let env = Env { cfg: cfg.clone(), sensors: b.sensors.clone(), events: b.events.clone(), load: b.load.clone() };
+                    let env = Env { cfg: cfg.clone(), sensors: b.sensors.clone(), events: b.events.clone(), load: b.load.clone(), power: power.clone() };
                     builtin::execute(&env, &rep, &stop, &plan, &profile_s)
+                }
+                Job::Heavy { plan, recipe } => {
+                    let env = HeavyEnv { cfg: cfg.clone(), sensors: b.sensors.clone(), events: b.events.clone(), spawner: b.spawner.clone(), power: power.clone() };
+                    // every iteration is a launch: the recipe must still be the one that was approved
+                    let verify = move |r: &Recipe| store.verify_object(r);
+                    soak::execute_heavy(&env, &rep, &stop, &plan, &recipe, &verify, &profile_s)
                 }
                 Job::Recipe(recipe) => {
                     let env = RecipeEnv { cfg: cfg.clone(), spawner: b.spawner.clone(), events: b.events.clone() };
@@ -240,23 +291,48 @@ impl BenchRunner {
     /// Call once at benchd start. Any journal entry still `running` belongs to a run that never finished (crash, freeze,
     /// power loss, benchd killed). Mark each one failed, name the last crumb, and say whether the event log shows an
     /// unclean shutdown after it started. Returns the runs it closed so benchd can add ledger rows and events.
+    ///
+    /// For an overnight soak the crumb log says more than the last step: how many cycles had run, which core the WHEA lines named,
+    /// the peak Tctl, and (`last_crumb_at`) when the machine stopped writing. The first Kernel-Power 41 logged after the run began,
+    /// and not before the last crumb, is the freeze's own (it is written at the next boot, so its time is the reboot, not the crash).
     pub fn recover_interrupted(&self) -> Vec<RunProgress> {
         let active = self.active_run();
+        // a `low` probe the process died in leaves the power plan capped: put the original value back first (crumb line `POWERCAP set ...`)
+        let caps = self.recover_power_cap();
         let mut out = Vec::new();
         for je in self.journal.running() {
             if Some(&je.progress.run_id) == active.as_ref() {
                 continue;
             }
             let mut entry = je.clone();
-            let last_step = je.log.as_deref().and_then(|p| crate::crumb::CrumbLog::read(std::path::Path::new(p)).ok()).map(|l| l.summary());
-            let unclean = self.b.events.events_since(&je.progress.started).into_iter().find(|e| e.kind == EventKind::UncleanShutdown);
+            let log = je.log.as_deref().and_then(|p| crate::crumb::CrumbLog::read(std::path::Path::new(p)).ok());
+            let last_step = log.as_ref().map(|l| l.summary());
+            let started_at = crate::util::parse_ts(&je.progress.started);
+            // when the last crumb was written: the run's start plus the time between the log's first and last line
+            let last_crumb_at = match (&started_at, &last_step) {
+                (Some(t0), Some(s)) if s.lines > 0 => Some((*t0 + chrono::Duration::milliseconds((s.elapsed_secs * 1000.0) as i64)).to_rfc3339_opts(chrono::SecondsFormat::Secs, false)),
+                _ => None,
+            };
+            let unclean_all: Vec<_> = self.b.events.events_since(&je.progress.started).into_iter().filter(|e| e.kind == EventKind::UncleanShutdown).collect();
+            let crumb_t = last_crumb_at.as_deref().and_then(crate::util::parse_ts);
+            // the first one at or after the last crumb (a minute of slack for clocks and second-resolution stamps), else the first at all
+            let unclean = unclean_all
+                .iter()
+                .filter(|e| match (crate::util::parse_ts(&e.ts), crumb_t) {
+                    (Some(t), Some(c)) => t >= c - chrono::Duration::seconds(60),
+                    _ => true,
+                })
+                .min_by_key(|e| crate::util::parse_ts(&e.ts))
+                .or_else(|| unclean_all.first())
+                .cloned();
             let reason = if unclean.is_some() { "unclean_shutdown" } else { "interrupted" };
             let last = last_step.as_ref().and_then(|s| s.last_step.clone());
             entry.progress.state = RunState::Failed;
             entry.progress.ended = Some(crate::util::now_ts());
             if let Some(l) = &last {
                 entry.progress.crumb = format!(
-                    "interrupted at {}{}{} sec {}",
+                    "interrupted at {}{}{}{} sec {}",
+                    l.cycle.map(|c| format!("cycle {c} ")).unwrap_or_default(),
                     l.round.map(|r| format!("round {r} ")).unwrap_or_default(),
                     l.core.map(|c| format!("core {c} ")).unwrap_or_default(),
                     l.phase,
@@ -265,18 +341,78 @@ impl BenchRunner {
             } else {
                 entry.progress.crumb = "interrupted (the run never finished)".into();
             }
-            entry.progress.result = Some(json!({
+            let mut result = json!({
                 "test": entry.progress.test,
                 "outcome": "interrupted",
                 "reason": reason,
                 "unclean_shutdown": unclean,
                 "log": je.log,
-                "last_step": last.map(|l| json!({"round": l.round, "core": l.core, "phase": l.phase, "sec": l.sec})),
+                "last_step": last.as_ref().map(|l| {
+                    let mut v = json!({"round": l.round, "core": l.core, "phase": l.phase, "sec": l.sec});
+                    if let Some(c) = l.cycle {
+                        v["cycle"] = json!(c);
+                    }
+                    v
+                }),
                 "last_crumb_time": last_step.as_ref().and_then(|s| s.last_time.clone()),
+                "last_crumb_at": last_crumb_at,
+                "unclean_shutdown_at": unclean.as_ref().map(|e| e.ts.clone()),
                 "tool_pid": je.tool_pid,
-            }));
+            });
+            // an overnight soak: the same summary a finished one has, as far as the crumb log knows it
+            if let (Some(l), Some(s)) = (log.as_ref(), last_step.as_ref()) {
+                if let Some(sm) = soak::interrupted_summary(&entry.progress.test, &l.soak_digest(), s.elapsed_secs, unclean_all.len() as u32) {
+                    entry.progress.crumb = format!("{}: {}", entry.progress.crumb, sm.text);
+                    result["soak"] = json!(sm);
+                }
+            }
+            if let Some((_, what)) = je.log.as_deref().and_then(|l| caps.iter().find(|(p, _)| p.as_path() == std::path::Path::new(l))) {
+                result["power_cap"] = json!({ "recovered": what });
+                entry.progress.crumb = format!("{} (power plan: {what})", entry.progress.crumb);
+            }
+            entry.progress.result = Some(result);
             let _ = self.journal.write(&entry);
             out.push(entry.progress);
+        }
+        out
+    }
+
+    /// Put back a power-plan cap a dead process left on: the newest probe crumb logs (the last two weeks) are read for a `POWERCAP set` line with
+    /// nothing after it that undid it. The value is only changed while it is still the one the cap set. The outcome is appended to the log as a
+    /// crumb line (so a log is never acted on twice, unless the attempt failed). Returns each log it found one in, with a sentence on what
+    /// happened. Skipped while a run is active (its cap is its own).
+    pub fn recover_power_cap(&self) -> Vec<(std::path::PathBuf, String)> {
+        use std::io::Write;
+        let mut out = Vec::new();
+        if self.active_run().is_some() {
+            return out;
+        }
+        let Ok(rd) = std::fs::read_dir(self.cfg.runs_dir("probe")) else { return out };
+        let now = std::time::SystemTime::now();
+        let mut logs: Vec<(std::time::SystemTime, std::path::PathBuf)> = rd
+            .flatten()
+            .filter(|e| e.path().extension().is_some_and(|x| x == "log"))
+            .filter_map(|e| {
+                let m = e.metadata().ok()?.modified().ok()?;
+                (now.duration_since(m).unwrap_or_default() < Duration::from_secs(14 * 24 * 3600)).then(|| (m, e.path()))
+            })
+            .collect();
+        logs.sort_by(|a, b| b.0.cmp(&a.0));
+        for (_, path) in logs.into_iter().take(10) {
+            let Ok(bytes) = std::fs::read(&path) else { continue };
+            let Some(pending) = crate::power::pending_cap_in_log(&String::from_utf8_lossy(&bytes)) else { continue };
+            let (res, line) = crate::power::recover_cap(&*self.power, &pending);
+            if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(&path) {
+                let _ = write!(f, "{} {}{}", crate::util::crumb_clock(), line, "\r\n");
+                let _ = f.sync_all();
+            }
+            let what = match res {
+                Ok(crate::power::CapRestore::Restored) => format!("the maximum processor state is back at {} %", pending.original),
+                Ok(crate::power::CapRestore::Left { now_pct }) => format!("left at {now_pct} % (not the cap's value any more)"),
+                Ok(crate::power::CapRestore::Unchanged) => "nothing to put back".to_string(),
+                Err(e) => format!("NOT put back: {e}"),
+            };
+            out.push((path, what));
         }
         out
     }

@@ -6,35 +6,40 @@
    "label": "CPU Tctl",
    "group": "cpu",
    "unit": "C",
-   "value": 52.4
+   "value": 52.4,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.ccd0.temp",
    "label": "CCD0",
    "group": "cpu",
    "unit": "C",
-   "value": 53.8
+   "value": 53.8,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.ccd1.temp",
    "label": "CCD1",
    "group": "cpu",
    "unit": "C",
-   "value": 50.3
+   "value": 50.3,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.package_power",
    "label": "CPU package power",
    "group": "cpu",
    "unit": "W",
-   "value": 61.0
+   "value": 61.0,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.usage",
    "label": "CPU usage",
    "group": "cpu",
    "unit": "%",
-   "value": 14.0
+   "value": 14.0,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.0.clock",
@@ -42,7 +47,8 @@
    "group": "cores",
    "unit": "MHz",
    "value": 5450,
-   "core": 0
+   "core": 0,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.0.eff_clock",
@@ -50,7 +56,9 @@
    "group": "cores",
    "unit": "MHz",
    "value": 3270,
-   "core": 0
+   "core": 0,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
   },
   {
    "id": "cpu.core.0.usage",
@@ -58,7 +66,17 @@
    "group": "cores",
    "unit": "%",
    "value": 12.0,
-   "core": 0
+   "core": 0,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.0.usage_min",
+   "label": "Core 0 usage (less busy thread)",
+   "group": "cores",
+   "unit": "%",
+   "value": 6.6,
+   "core": 0,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.1.clock",
@@ -66,7 +84,8 @@
    "group": "cores",
    "unit": "MHz",
    "value": 5450,
-   "core": 1
+   "core": 1,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.1.eff_clock",
@@ -74,7 +93,9 @@
    "group": "cores",
    "unit": "MHz",
    "value": 1907,
-   "core": 1
+   "core": 1,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
   },
   {
    "id": "cpu.core.1.usage",
@@ -82,7 +103,17 @@
    "group": "cores",
    "unit": "%",
    "value": 13.0,
-   "core": 1
+   "core": 1,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.1.usage_min",
+   "label": "Core 1 usage (less busy thread)",
+   "group": "cores",
+   "unit": "%",
+   "value": 7.2,
+   "core": 1,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.2.clock",
@@ -90,7 +121,8 @@
    "group": "cores",
    "unit": "MHz",
    "value": 5100,
-   "core": 2
+   "core": 2,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.2.eff_clock",
@@ -98,7 +130,9 @@
    "group": "cores",
    "unit": "MHz",
    "value": 1785,
-   "core": 2
+   "core": 2,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
   },
   {
    "id": "cpu.core.2.usage",
@@ -106,7 +140,17 @@
    "group": "cores",
    "unit": "%",
    "value": 14.0,
-   "core": 2
+   "core": 2,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.2.usage_min",
+   "label": "Core 2 usage (less busy thread)",
+   "group": "cores",
+   "unit": "%",
+   "value": 7.7,
+   "core": 2,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.3.clock",
@@ -114,7 +158,8 @@
    "group": "cores",
    "unit": "MHz",
    "value": 5100,
-   "core": 3
+   "core": 3,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.3.eff_clock",
@@ -122,7 +167,9 @@
    "group": "cores",
    "unit": "MHz",
    "value": 3060,
-   "core": 3
+   "core": 3,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
   },
   {
    "id": "cpu.core.3.usage",
@@ -130,7 +177,17 @@
    "group": "cores",
    "unit": "%",
    "value": 15.0,
-   "core": 3
+   "core": 3,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.3.usage_min",
+   "label": "Core 3 usage (less busy thread)",
+   "group": "cores",
+   "unit": "%",
+   "value": 8.3,
+   "core": 3,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.4.clock",
@@ -138,7 +195,8 @@
    "group": "cores",
    "unit": "MHz",
    "value": 5100,
-   "core": 4
+   "core": 4,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.4.eff_clock",
@@ -146,7 +204,9 @@
    "group": "cores",
    "unit": "MHz",
    "value": 1785,
-   "core": 4
+   "core": 4,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
   },
   {
    "id": "cpu.core.4.usage",
@@ -154,7 +214,17 @@
    "group": "cores",
    "unit": "%",
    "value": 16.0,
-   "core": 4
+   "core": 4,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.4.usage_min",
+   "label": "Core 4 usage (less busy thread)",
+   "group": "cores",
+   "unit": "%",
+   "value": 8.8,
+   "core": 4,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.5.clock",
@@ -162,7 +232,8 @@
    "group": "cores",
    "unit": "MHz",
    "value": 5100,
-   "core": 5
+   "core": 5,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.5.eff_clock",
@@ -170,7 +241,9 @@
    "group": "cores",
    "unit": "MHz",
    "value": 1785,
-   "core": 5
+   "core": 5,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
   },
   {
    "id": "cpu.core.5.usage",
@@ -178,7 +251,17 @@
    "group": "cores",
    "unit": "%",
    "value": 17.0,
-   "core": 5
+   "core": 5,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.5.usage_min",
+   "label": "Core 5 usage (less busy thread)",
+   "group": "cores",
+   "unit": "%",
+   "value": 9.4,
+   "core": 5,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.6.clock",
@@ -186,7 +269,8 @@
    "group": "cores",
    "unit": "MHz",
    "value": 5100,
-   "core": 6
+   "core": 6,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.6.eff_clock",
@@ -194,7 +278,9 @@
    "group": "cores",
    "unit": "MHz",
    "value": 3060,
-   "core": 6
+   "core": 6,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
   },
   {
    "id": "cpu.core.6.usage",
@@ -202,7 +288,17 @@
    "group": "cores",
    "unit": "%",
    "value": 18.0,
-   "core": 6
+   "core": 6,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.6.usage_min",
+   "label": "Core 6 usage (less busy thread)",
+   "group": "cores",
+   "unit": "%",
+   "value": 9.9,
+   "core": 6,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.7.clock",
@@ -210,7 +306,8 @@
    "group": "cores",
    "unit": "MHz",
    "value": 5100,
-   "core": 7
+   "core": 7,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.7.eff_clock",
@@ -218,7 +315,9 @@
    "group": "cores",
    "unit": "MHz",
    "value": 1785,
-   "core": 7
+   "core": 7,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
   },
   {
    "id": "cpu.core.7.usage",
@@ -226,7 +325,17 @@
    "group": "cores",
    "unit": "%",
    "value": 19.0,
-   "core": 7
+   "core": 7,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.7.usage_min",
+   "label": "Core 7 usage (less busy thread)",
+   "group": "cores",
+   "unit": "%",
+   "value": 10.5,
+   "core": 7,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.8.clock",
@@ -234,7 +343,8 @@
    "group": "cores",
    "unit": "MHz",
    "value": 5100,
-   "core": 8
+   "core": 8,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.8.eff_clock",
@@ -242,7 +352,9 @@
    "group": "cores",
    "unit": "MHz",
    "value": 1785,
-   "core": 8
+   "core": 8,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
   },
   {
    "id": "cpu.core.8.usage",
@@ -250,7 +362,17 @@
    "group": "cores",
    "unit": "%",
    "value": 20.0,
-   "core": 8
+   "core": 8,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.8.usage_min",
+   "label": "Core 8 usage (less busy thread)",
+   "group": "cores",
+   "unit": "%",
+   "value": 11.0,
+   "core": 8,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.9.clock",
@@ -258,7 +380,8 @@
    "group": "cores",
    "unit": "MHz",
    "value": 5100,
-   "core": 9
+   "core": 9,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.9.eff_clock",
@@ -266,7 +389,9 @@
    "group": "cores",
    "unit": "MHz",
    "value": 3060,
-   "core": 9
+   "core": 9,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
   },
   {
    "id": "cpu.core.9.usage",
@@ -274,7 +399,17 @@
    "group": "cores",
    "unit": "%",
    "value": 21.0,
-   "core": 9
+   "core": 9,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.9.usage_min",
+   "label": "Core 9 usage (less busy thread)",
+   "group": "cores",
+   "unit": "%",
+   "value": 11.6,
+   "core": 9,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.10.clock",
@@ -282,7 +417,8 @@
    "group": "cores",
    "unit": "MHz",
    "value": 5100,
-   "core": 10
+   "core": 10,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.10.eff_clock",
@@ -290,7 +426,9 @@
    "group": "cores",
    "unit": "MHz",
    "value": 1785,
-   "core": 10
+   "core": 10,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
   },
   {
    "id": "cpu.core.10.usage",
@@ -298,7 +436,17 @@
    "group": "cores",
    "unit": "%",
    "value": 22.0,
-   "core": 10
+   "core": 10,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.10.usage_min",
+   "label": "Core 10 usage (less busy thread)",
+   "group": "cores",
+   "unit": "%",
+   "value": 12.1,
+   "core": 10,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.11.clock",
@@ -306,7 +454,8 @@
    "group": "cores",
    "unit": "MHz",
    "value": 5100,
-   "core": 11
+   "core": 11,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.11.eff_clock",
@@ -314,7 +463,9 @@
    "group": "cores",
    "unit": "MHz",
    "value": 1785,
-   "core": 11
+   "core": 11,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
   },
   {
    "id": "cpu.core.11.usage",
@@ -322,7 +473,17 @@
    "group": "cores",
    "unit": "%",
    "value": 23.0,
-   "core": 11
+   "core": 11,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.11.usage_min",
+   "label": "Core 11 usage (less busy thread)",
+   "group": "cores",
+   "unit": "%",
+   "value": 12.7,
+   "core": 11,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.12.clock",
@@ -330,7 +491,8 @@
    "group": "cores",
    "unit": "MHz",
    "value": 5100,
-   "core": 12
+   "core": 12,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.12.eff_clock",
@@ -338,7 +500,9 @@
    "group": "cores",
    "unit": "MHz",
    "value": 3060,
-   "core": 12
+   "core": 12,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
   },
   {
    "id": "cpu.core.12.usage",
@@ -346,7 +510,17 @@
    "group": "cores",
    "unit": "%",
    "value": 24.0,
-   "core": 12
+   "core": 12,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.12.usage_min",
+   "label": "Core 12 usage (less busy thread)",
+   "group": "cores",
+   "unit": "%",
+   "value": 13.2,
+   "core": 12,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.13.clock",
@@ -354,7 +528,8 @@
    "group": "cores",
    "unit": "MHz",
    "value": 5100,
-   "core": 13
+   "core": 13,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.13.eff_clock",
@@ -362,7 +537,9 @@
    "group": "cores",
    "unit": "MHz",
    "value": 1785,
-   "core": 13
+   "core": 13,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
   },
   {
    "id": "cpu.core.13.usage",
@@ -370,7 +547,17 @@
    "group": "cores",
    "unit": "%",
    "value": 25.0,
-   "core": 13
+   "core": 13,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.13.usage_min",
+   "label": "Core 13 usage (less busy thread)",
+   "group": "cores",
+   "unit": "%",
+   "value": 13.8,
+   "core": 13,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.14.clock",
@@ -378,7 +565,8 @@
    "group": "cores",
    "unit": "MHz",
    "value": 5100,
-   "core": 14
+   "core": 14,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.14.eff_clock",
@@ -386,7 +574,9 @@
    "group": "cores",
    "unit": "MHz",
    "value": 1785,
-   "core": 14
+   "core": 14,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
   },
   {
    "id": "cpu.core.14.usage",
@@ -394,7 +584,17 @@
    "group": "cores",
    "unit": "%",
    "value": 26.0,
-   "core": 14
+   "core": 14,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.14.usage_min",
+   "label": "Core 14 usage (less busy thread)",
+   "group": "cores",
+   "unit": "%",
+   "value": 14.3,
+   "core": 14,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.15.clock",
@@ -402,7 +602,8 @@
    "group": "cores",
    "unit": "MHz",
    "value": 5100,
-   "core": 15
+   "core": 15,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.core.15.eff_clock",
@@ -410,7 +611,9 @@
    "group": "cores",
    "unit": "MHz",
    "value": 3060,
-   "core": 15
+   "core": 15,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
   },
   {
    "id": "cpu.core.15.usage",
@@ -418,35 +621,354 @@
    "group": "cores",
    "unit": "%",
    "value": 27.0,
-   "core": 15
+   "core": 15,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.15.usage_min",
+   "label": "Core 15 usage (less busy thread)",
+   "group": "cores",
+   "unit": "%",
+   "value": 14.9,
+   "core": 15,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.0.power",
+   "label": "Core 0 power",
+   "group": "cores",
+   "unit": "W",
+   "value": 2.4,
+   "core": 0,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.1.power",
+   "label": "Core 1 power",
+   "group": "cores",
+   "unit": "W",
+   "value": 1.1,
+   "core": 1,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.2.power",
+   "label": "Core 2 power",
+   "group": "cores",
+   "unit": "W",
+   "value": 0.9,
+   "core": 2,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.3.power",
+   "label": "Core 3 power",
+   "group": "cores",
+   "unit": "W",
+   "value": 1.8,
+   "core": 3,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.4.power",
+   "label": "Core 4 power",
+   "group": "cores",
+   "unit": "W",
+   "value": 0.8,
+   "core": 4,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.5.power",
+   "label": "Core 5 power",
+   "group": "cores",
+   "unit": "W",
+   "value": 1.2,
+   "core": 5,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.6.power",
+   "label": "Core 6 power",
+   "group": "cores",
+   "unit": "W",
+   "value": 1.0,
+   "core": 6,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.7.power",
+   "label": "Core 7 power",
+   "group": "cores",
+   "unit": "W",
+   "value": 0.7,
+   "core": 7,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.8.power",
+   "label": "Core 8 power",
+   "group": "cores",
+   "unit": "W",
+   "value": 0.6,
+   "core": 8,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.9.power",
+   "label": "Core 9 power",
+   "group": "cores",
+   "unit": "W",
+   "value": 1.9,
+   "core": 9,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.10.power",
+   "label": "Core 10 power",
+   "group": "cores",
+   "unit": "W",
+   "value": 0.9,
+   "core": 10,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.11.power",
+   "label": "Core 11 power",
+   "group": "cores",
+   "unit": "W",
+   "value": 0.8,
+   "core": 11,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.12.power",
+   "label": "Core 12 power",
+   "group": "cores",
+   "unit": "W",
+   "value": 1.3,
+   "core": 12,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.13.power",
+   "label": "Core 13 power",
+   "group": "cores",
+   "unit": "W",
+   "value": 0.7,
+   "core": 13,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.14.power",
+   "label": "Core 14 power",
+   "group": "cores",
+   "unit": "W",
+   "value": 0.9,
+   "core": 14,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.15.power",
+   "label": "Core 15 power",
+   "group": "cores",
+   "unit": "W",
+   "value": 1.6,
+   "core": 15,
+   "device": "AMD Ryzen 9 9950X"
+  },
+  {
+   "id": "cpu.core.0.vid",
+   "label": "Core 0 VID",
+   "group": "cores",
+   "unit": "V",
+   "value": 1.285,
+   "core": 0,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
+  },
+  {
+   "id": "cpu.core.1.vid",
+   "label": "Core 1 VID",
+   "group": "cores",
+   "unit": "V",
+   "value": 1.285,
+   "core": 1,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
+  },
+  {
+   "id": "cpu.core.2.vid",
+   "label": "Core 2 VID",
+   "group": "cores",
+   "unit": "V",
+   "value": 1.285,
+   "core": 2,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
+  },
+  {
+   "id": "cpu.core.3.vid",
+   "label": "Core 3 VID",
+   "group": "cores",
+   "unit": "V",
+   "value": 1.285,
+   "core": 3,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
+  },
+  {
+   "id": "cpu.core.4.vid",
+   "label": "Core 4 VID",
+   "group": "cores",
+   "unit": "V",
+   "value": 1.285,
+   "core": 4,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
+  },
+  {
+   "id": "cpu.core.5.vid",
+   "label": "Core 5 VID",
+   "group": "cores",
+   "unit": "V",
+   "value": 1.285,
+   "core": 5,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
+  },
+  {
+   "id": "cpu.core.6.vid",
+   "label": "Core 6 VID",
+   "group": "cores",
+   "unit": "V",
+   "value": 1.28,
+   "core": 6,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
+  },
+  {
+   "id": "cpu.core.7.vid",
+   "label": "Core 7 VID",
+   "group": "cores",
+   "unit": "V",
+   "value": 1.28,
+   "core": 7,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
+  },
+  {
+   "id": "cpu.core.8.vid",
+   "label": "Core 8 VID",
+   "group": "cores",
+   "unit": "V",
+   "value": 1.28,
+   "core": 8,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
+  },
+  {
+   "id": "cpu.core.9.vid",
+   "label": "Core 9 VID",
+   "group": "cores",
+   "unit": "V",
+   "value": 1.28,
+   "core": 9,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
+  },
+  {
+   "id": "cpu.core.10.vid",
+   "label": "Core 10 VID",
+   "group": "cores",
+   "unit": "V",
+   "value": 1.28,
+   "core": 10,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
+  },
+  {
+   "id": "cpu.core.11.vid",
+   "label": "Core 11 VID",
+   "group": "cores",
+   "unit": "V",
+   "value": 1.28,
+   "core": 11,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
+  },
+  {
+   "id": "cpu.core.12.vid",
+   "label": "Core 12 VID",
+   "group": "cores",
+   "unit": "V",
+   "value": 1.28,
+   "core": 12,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
+  },
+  {
+   "id": "cpu.core.13.vid",
+   "label": "Core 13 VID",
+   "group": "cores",
+   "unit": "V",
+   "value": 1.28,
+   "core": 13,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
+  },
+  {
+   "id": "cpu.core.14.vid",
+   "label": "Core 14 VID",
+   "group": "cores",
+   "unit": "V",
+   "value": 1.28,
+   "core": 14,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
+  },
+  {
+   "id": "cpu.core.15.vid",
+   "label": "Core 15 VID",
+   "group": "cores",
+   "unit": "V",
+   "value": 1.28,
+   "core": 15,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
   },
   {
    "id": "cpu.vcore",
    "label": "Vcore (SVI3)",
    "group": "volt",
    "unit": "V",
-   "value": 1.062
+   "value": 1.062,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.vid",
    "label": "VID",
    "group": "volt",
    "unit": "V",
-   "value": 1.075
+   "value": 1.285,
+   "device": "AMD Ryzen 9 9950X",
+   "source": "hwinfo"
   },
   {
    "id": "cpu.vsoc",
    "label": "VDDCR_SOC",
    "group": "volt",
    "unit": "V",
-   "value": 1.2
+   "value": 1.2,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "cpu.vmisc",
    "label": "VDD_MISC",
    "group": "volt",
    "unit": "V",
-   "value": 1.1
+   "value": 1.1,
+   "device": "AMD Ryzen 9 9950X"
   },
   {
    "id": "mem.dimm.A2.temp",
@@ -481,42 +1003,168 @@
    "label": "GPU",
    "group": "gpu",
    "unit": "C",
-   "value": 42.0
+   "value": 42.0,
+   "device": "NVIDIA GeForce RTX 4070 Ti SUPER"
   },
   {
    "id": "gpu.0.hotspot",
    "label": "GPU hotspot",
    "group": "gpu",
    "unit": "C",
-   "value": 53.0
+   "value": 53.0,
+   "device": "NVIDIA GeForce RTX 4070 Ti SUPER"
   },
   {
    "id": "gpu.0.power",
    "label": "GPU power",
    "group": "gpu",
    "unit": "W",
-   "value": 31.0
+   "value": 31.0,
+   "device": "NVIDIA GeForce RTX 4070 Ti SUPER"
   },
   {
    "id": "gpu.0.usage",
    "label": "GPU usage",
    "group": "gpu",
    "unit": "%",
-   "value": 6.0
+   "value": 6.0,
+   "device": "NVIDIA GeForce RTX 4070 Ti SUPER"
   },
   {
    "id": "gpu.0.vram.used",
    "label": "VRAM used",
    "group": "gpu",
    "unit": "bytes",
-   "value": 3328000000
+   "value": 3328000000,
+   "device": "NVIDIA GeForce RTX 4070 Ti SUPER"
   },
   {
    "id": "gpu.0.vram.total",
    "label": "VRAM total",
    "group": "gpu",
    "unit": "bytes",
-   "value": 17179869184
+   "value": 17179869184,
+   "device": "NVIDIA GeForce RTX 4070 Ti SUPER"
+  },
+  {
+   "id": "gpu.0.core_clock",
+   "label": "GPU core clock",
+   "group": "gpu",
+   "unit": "MHz",
+   "value": 210,
+   "device": "NVIDIA GeForce RTX 4070 Ti SUPER"
+  },
+  {
+   "id": "gpu.0.mem_clock",
+   "label": "GPU memory clock",
+   "group": "gpu",
+   "unit": "MHz",
+   "value": 405,
+   "device": "NVIDIA GeForce RTX 4070 Ti SUPER"
+  },
+  {
+   "id": "gpu.0.vcore",
+   "label": "GPU core voltage",
+   "group": "gpu",
+   "unit": "V",
+   "value": 0.875,
+   "device": "NVIDIA GeForce RTX 4070 Ti SUPER"
+  },
+  {
+   "id": "gpu.0.mem_temp",
+   "label": "GPU memory junction",
+   "group": "gpu",
+   "unit": "C",
+   "value": 46.0,
+   "device": "NVIDIA GeForce RTX 4070 Ti SUPER"
+  },
+  {
+   "id": "gpu.0.fan.1.rpm",
+   "label": "GPU fan 1",
+   "group": "gpu",
+   "unit": "rpm",
+   "value": 1150,
+   "device": "NVIDIA GeForce RTX 4070 Ti SUPER"
+  },
+  {
+   "id": "gpu.0.fan.2.rpm",
+   "label": "GPU fan 2",
+   "group": "gpu",
+   "unit": "rpm",
+   "value": 1140,
+   "device": "NVIDIA GeForce RTX 4070 Ti SUPER"
+  },
+  {
+   "id": "gpu.1.temp",
+   "label": "iGPU",
+   "group": "gpu",
+   "unit": "C",
+   "value": 41.0,
+   "device": "AMD Radeon(TM) Graphics",
+   "integrated": true
+  },
+  {
+   "id": "gpu.1.power",
+   "label": "iGPU power",
+   "group": "gpu",
+   "unit": "W",
+   "value": 0.4,
+   "device": "AMD Radeon(TM) Graphics",
+   "integrated": true
+  },
+  {
+   "id": "gpu.1.usage",
+   "label": "iGPU usage",
+   "group": "gpu",
+   "unit": "%",
+   "value": 1.0,
+   "device": "AMD Radeon(TM) Graphics",
+   "integrated": true
+  },
+  {
+   "id": "gpu.1.core_clock",
+   "label": "iGPU core clock",
+   "group": "gpu",
+   "unit": "MHz",
+   "value": 600,
+   "device": "AMD Radeon(TM) Graphics",
+   "integrated": true
+  },
+  {
+   "id": "gpu.1.mem_clock",
+   "label": "iGPU memory clock",
+   "group": "gpu",
+   "unit": "MHz",
+   "value": 2800,
+   "device": "AMD Radeon(TM) Graphics",
+   "integrated": true
+  },
+  {
+   "id": "gpu.1.vcore",
+   "label": "iGPU core voltage",
+   "group": "gpu",
+   "unit": "V",
+   "value": 0.95,
+   "device": "AMD Radeon(TM) Graphics",
+   "integrated": true
+  },
+  {
+   "id": "gpu.1.vram.used",
+   "label": "iGPU memory used",
+   "group": "gpu",
+   "unit": "bytes",
+   "value": 268435456,
+   "device": "AMD Radeon(TM) Graphics",
+   "integrated": true
+  },
+  {
+   "id": "gpu.1.vram.total",
+   "label": "iGPU memory total",
+   "group": "gpu",
+   "unit": "bytes",
+   "value": 2147483648,
+   "device": "AMD Radeon(TM) Graphics",
+   "integrated": true
   },
   {
    "id": "board.vrm.temp",
@@ -565,15 +1213,97 @@
    "label": "NVMe 0",
    "group": "drives",
    "unit": "C",
-   "value": 44.0
+   "value": 44.0,
+   "device": "WD_BLACK SN850X 2000GB"
+  },
+  {
+   "id": "drive.0.read_total",
+   "label": "NVMe 0 data read",
+   "group": "drives",
+   "unit": "bytes",
+   "value": 41823456000000,
+   "device": "WD_BLACK SN850X 2000GB"
+  },
+  {
+   "id": "drive.0.write_total",
+   "label": "NVMe 0 data written",
+   "group": "drives",
+   "unit": "bytes",
+   "value": 28190112000000,
+   "device": "WD_BLACK SN850X 2000GB"
   },
   {
    "id": "drive.1.temp",
    "label": "NVMe 1",
    "group": "drives",
    "unit": "C",
-   "value": 39.0
+   "value": 39.0,
+   "device": "Samsung SSD 990 PRO 2TB"
+  },
+  {
+   "id": "drive.1.read_total",
+   "label": "NVMe 1 data read",
+   "group": "drives",
+   "unit": "bytes",
+   "value": 9120330000000,
+   "device": "Samsung SSD 990 PRO 2TB"
+  },
+  {
+   "id": "drive.1.write_total",
+   "label": "NVMe 1 data written",
+   "group": "drives",
+   "unit": "bytes",
+   "value": 6554781000000,
+   "device": "Samsung SSD 990 PRO 2TB"
+  },
+  {
+   "id": "disk.0.read_rate",
+   "label": "0 C:",
+   "group": "drives",
+   "unit": "B/s",
+   "value": 1048576.0,
+   "device": "WD_BLACK SN850X 2000GB"
+  },
+  {
+   "id": "disk.0.write_rate",
+   "label": "0 C:",
+   "group": "drives",
+   "unit": "B/s",
+   "value": 262144.0,
+   "device": "WD_BLACK SN850X 2000GB"
+  },
+  {
+   "id": "disk.0.busy",
+   "label": "0 C:",
+   "group": "drives",
+   "unit": "%",
+   "value": 3.5,
+   "device": "WD_BLACK SN850X 2000GB"
+  },
+  {
+   "id": "disk.1.read_rate",
+   "label": "1 D:",
+   "group": "drives",
+   "unit": "B/s",
+   "value": 0.0,
+   "device": "Samsung SSD 990 PRO 2TB"
+  },
+  {
+   "id": "disk.1.write_rate",
+   "label": "1 D:",
+   "group": "drives",
+   "unit": "B/s",
+   "value": 0.0,
+   "device": "Samsung SSD 990 PRO 2TB"
+  },
+  {
+   "id": "disk.1.busy",
+   "label": "1 D:",
+   "group": "drives",
+   "unit": "%",
+   "value": 0.0,
+   "device": "Samsung SSD 990 PRO 2TB"
   }
  ],
- "_note": "values are illustrative except the sensor id scheme; GPU model and VRAM size unknown"
+ "_note": "values are illustrative except the sensor id scheme; this snapshot is the machine with HWiNFO shared memory on (source \"hwinfo\" on effective clock and VID; without HWiNFO the bridge sends source \"lhm\" effective clocks and no VID on Zen 5); device names are examples of what the sources report; gpu.1 is an integrated GPU (integrated: true)"
 }

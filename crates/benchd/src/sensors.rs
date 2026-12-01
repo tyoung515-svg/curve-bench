@@ -5,11 +5,12 @@
 //! Readings the contract does not know (unknown id, wrong unit, non-finite value) are dropped here, never forwarded.
 
 use crate::backends::{BridgeCmd, BridgeError, HwBridge};
+use crate::disk::{self, DiskSource};
 use crate::util;
 use cb_types::{Reading, Snapshot, Stat, StatsResult};
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -55,6 +56,25 @@ pub fn expected_unit(id: &str) -> Option<&'static str> {
         ["fan", key, "rpm"] if fan_key(key) => Some("rpm"),
         ["fan", key, "duty"] if fan_key(key) => Some("%"),
         ["drive", i, "temp"] if all_digits(i) => Some("C"),
+        // added in 0.2 (monitor detail views)
+        ["cpu", "core", n, "power"] if all_digits(n) => Some("W"),
+        // added in the 0.2 measurement fix: the less busy of the core's two threads
+        ["cpu", "core", n, "usage_min"] if all_digits(n) => Some("%"),
+        ["gpu", i, "core_clock" | "mem_clock"] if all_digits(i) => Some("MHz"),
+        ["gpu", i, "vcore"] if all_digits(i) => Some("V"),
+        ["gpu", i, "mem_temp"] if all_digits(i) => Some("C"),
+        ["gpu", i, "fan", k, "rpm"] if all_digits(i) && all_digits(k) => Some("rpm"),
+        ["drive", i, "read_total" | "write_total"] if all_digits(i) => Some("bytes"),
+        ["disk", n, "read_rate" | "write_rate"] if all_digits(n) => Some("B/s"),
+        ["disk", n, "busy"] if all_digits(n) => Some("%"),
+        // added with the Memory tab (HWiNFO only): the memory clock, the controller and fabric clocks, the primary timings HWiNFO
+        // shows, the DIMMs' PMIC rails and flags, DRAM bandwidth
+        ["mem", "mclk" | "uclk" | "fclk"] => Some("MHz"),
+        ["mem", "timing", "cl" | "trcd" | "trp" | "tras" | "trc" | "trfc" | "cr"] => Some("clk"),
+        ["mem", "dimm", slot, "vdd" | "vddq" | "vpp"] if dimm_slot(slot) => Some("V"),
+        ["mem", "dimm", slot, "power"] if dimm_slot(slot) => Some("W"),
+        ["mem", "dimm", slot, "pmic_hot" | "pmic_ov" | "pmic_uv"] if dimm_slot(slot) => Some("flag"),
+        ["mem", "bw", "read" | "write"] => Some("GB/s"),
         _ => None,
     }
 }
@@ -170,7 +190,14 @@ pub struct SensorService {
     poll_lock: tokio::sync::Mutex<()>,
     dropped: AtomicU64,
     reported: Mutex<HashSet<String>>,
+    /// Where `disk.<n>.*` come from (the Windows PhysicalDisk counters). `None`: no disk readings.
+    disk: Option<Arc<dyn DiskSource>>,
+    disk_warned: AtomicBool,
 }
+
+/// How long one poll waits for the disk counters before it goes on without them. The bridge readings (and the Tctl the bench
+/// runner's safety rule watches) must never wait on a slow performance counter.
+pub const DISK_SAMPLE_TIMEOUT: Duration = Duration::from_millis(600);
 
 impl SensorService {
     pub fn new(bridge: Arc<dyn HwBridge>, stats: StatsStore) -> Self {
@@ -181,7 +208,37 @@ impl SensorService {
             poll_lock: tokio::sync::Mutex::new(()),
             dropped: AtomicU64::new(0),
             reported: Mutex::new(HashSet::new()),
+            disk: None,
+            disk_warned: AtomicBool::new(false),
         }
+    }
+
+    /// Merge `disk.<n>.*` readings from `src` into every snapshot (see [`crate::disk`]).
+    pub fn with_disk_source(mut self, src: Arc<dyn DiskSource>) -> Self {
+        self.disk = Some(src);
+        self
+    }
+
+    /// The disk readings for this poll: nothing when there is no source, the source has nothing, it is slow, or it panicked.
+    async fn disk_readings(&self) -> Vec<Reading> {
+        let Some(src) = self.disk.clone() else { return Vec::new() };
+        let task = tokio::task::spawn_blocking(move || src.sample());
+        let samples = match tokio::time::timeout(DISK_SAMPLE_TIMEOUT, task).await {
+            Ok(Ok(s)) => s,
+            Ok(Err(e)) => {
+                if !self.disk_warned.swap(true, Ordering::Relaxed) {
+                    log_warn!("disk counters: the sampler failed ({e}); no disk readings this time (logged once)");
+                }
+                return Vec::new();
+            }
+            Err(_) => {
+                if !self.disk_warned.swap(true, Ordering::Relaxed) {
+                    log_warn!("disk counters: no answer within {} ms; no disk readings this time (logged once)", DISK_SAMPLE_TIMEOUT.as_millis());
+                }
+                return Vec::new();
+            }
+        };
+        disk::readings_from_samples(&samples)
     }
 
     /// Readings dropped so far for failing the contract table (diagnostics).
@@ -202,6 +259,17 @@ impl SensorService {
                     Some(why) => self.drop_reading(&r.id, &why),
                 },
                 Err(e) => self.drop_reading("<unparsable>", &format!("reading does not match the contract shape: {e}")),
+            }
+        }
+        // benchd's own disk readings; they replace a `disk.*` id the bridge might also have sent
+        let extra = self.disk_readings().await;
+        if !extra.is_empty() {
+            readings.retain(|r| !extra.iter().any(|e| e.id == r.id));
+            for r in extra {
+                match reading_problem(&r) {
+                    None => readings.push(r),
+                    Some(why) => self.drop_reading(&r.id, &why),
+                }
             }
         }
         let snap = Snapshot { ts: util::now_ts(), readings };
@@ -244,19 +312,29 @@ mod tests {
     use serde_json::json;
 
     fn reading(id: &str, unit: &str, v: f64) -> Reading {
-        Reading { id: id.into(), label: id.into(), group: "g".into(), unit: unit.into(), value: v, core: None }
+        Reading { id: id.into(), label: id.into(), group: "g".into(), unit: unit.into(), value: v, core: None, device: None, integrated: None, source: None }
     }
 
     #[test]
     fn id_table_accepts_the_contract_ids() {
         let ok = [
             ("cpu.tctl", "C"), ("cpu.ccd0.temp", "C"), ("cpu.ccd12.temp", "C"), ("cpu.package_power", "W"), ("cpu.usage", "%"),
-            ("cpu.core.3.usage", "%"), ("cpu.core.15.clock", "MHz"), ("cpu.core.3.eff_clock", "MHz"), ("cpu.vcore", "V"), ("cpu.vid", "V"),
+            ("cpu.core.3.usage", "%"), ("cpu.core.3.usage_min", "%"), ("cpu.core.15.clock", "MHz"), ("cpu.core.3.eff_clock", "MHz"), ("cpu.vcore", "V"), ("cpu.vid", "V"),
             ("cpu.core.0.vid", "V"), ("cpu.core.15.vid", "V"), ("board.mb.temp", "C"),
             ("cpu.vsoc", "V"), ("cpu.vmisc", "V"), ("cpu.vddio", "V"), ("mem.dimm.A2.temp", "C"), ("mem.ram.used", "bytes"),
             ("mem.ram.total", "bytes"), ("gpu.0.temp", "C"), ("gpu.0.hotspot", "C"), ("gpu.1.power", "W"), ("gpu.0.usage", "%"),
             ("gpu.0.vram.used", "bytes"), ("gpu.0.vram.total", "bytes"), ("board.vrm.temp", "C"), ("board.chipset.temp", "C"),
             ("fan.cpu.rpm", "rpm"), ("fan.pump.duty", "%"), ("fan.sys1.rpm", "rpm"), ("drive.0.temp", "C"),
+            // added in 0.2
+            ("cpu.core.0.power", "W"), ("cpu.core.15.power", "W"), ("gpu.0.core_clock", "MHz"), ("gpu.1.mem_clock", "MHz"),
+            ("gpu.0.vcore", "V"), ("gpu.0.mem_temp", "C"), ("gpu.0.fan.1.rpm", "rpm"), ("gpu.0.fan.12.rpm", "rpm"),
+            ("drive.0.read_total", "bytes"), ("drive.2.write_total", "bytes"),
+            ("disk.0.read_rate", "B/s"), ("disk.3.write_rate", "B/s"), ("disk.0.busy", "%"),
+            // Memory tab
+            ("mem.mclk", "MHz"), ("mem.uclk", "MHz"), ("mem.fclk", "MHz"), ("mem.timing.cl", "clk"), ("mem.timing.trfc", "clk"),
+            ("mem.timing.cr", "clk"), ("mem.dimm.A2.vdd", "V"), ("mem.dimm.B2.vddq", "V"), ("mem.dimm.A2.vpp", "V"),
+            ("mem.dimm.B2.power", "W"), ("mem.dimm.A2.pmic_hot", "flag"), ("mem.dimm.B2.pmic_ov", "flag"), ("mem.dimm.B2.pmic_uv", "flag"),
+            ("mem.bw.read", "GB/s"), ("mem.bw.write", "GB/s"),
         ];
         for (id, unit) in ok {
             assert_eq!(expected_unit(id), Some(unit), "{id}");
@@ -269,6 +347,12 @@ mod tests {
             "", "cpu", "cpu.temp", "cpu.core.x.clock", "cpu.core..clock", "cpu.core.3.temp", "cpu.ccd.temp", "cpu.ccdx.temp", "mem.dimm.a2.temp",
             "mem.dimm.A.temp", "gpu.x.temp", "fan..rpm", "fan.CPU.rpm", "drive.temp", "board.vrm", "cpu.vcore.extra", "cpu.core.3.clock.x",
             "cpu.core.x.vid", "cpu.core..vid", "cpu.core.3.vid.x", "board.mb", "board.mb.rpm",
+            // 0.2 ids with a bad number, a missing part or a wrong tail
+            "cpu.core.x.power", "cpu.core.3.power.x", "cpu.core.x.usage_min", "cpu.core.3.usage_min.x", "cpu.core.3.usagemin", "gpu.0.fan.rpm", "gpu.0.fan.x.rpm", "gpu.0.fan.1.duty", "gpu.x.core_clock",
+            "gpu.0.clock", "drive.0.read_rate", "drive.x.read_total", "disk.read_rate", "disk.x.busy", "disk.0.temp", "disk.0.read_total",
+            "disk.0.busy.x", "disk._Total.busy",
+            // Memory tab ids with a bad slot or an unknown tail
+            "mem.timing.trefi", "mem.timing", "mem.dimm.a2.vdd", "mem.dimm.A.vddq", "mem.dimm.A2.vin", "mem.bw.copy", "mem.clock", "mem.dimm.A2.pmic",
         ] {
             assert_eq!(expected_unit(id), None, "{id:?}");
         }
@@ -405,5 +489,112 @@ mod tests {
         fb.set_down(true);
         let svc = SensorService::new(fb, StatsStore::new());
         assert_eq!(svc.poll().await.unwrap_err(), BridgeError::Down);
+    }
+
+    // ---- disk counters merged into the snapshot ----
+
+    use crate::disk::fakes::FakeDisks;
+    use crate::disk::DiskSample;
+
+    fn dsample(instance: &str, read: Option<f64>, write: Option<f64>, idle: Option<f64>) -> DiskSample {
+        DiskSample { instance: instance.into(), read_bps: read, write_bps: write, idle_pct: idle, device: Some("Test Disk 1TB".into()) }
+    }
+
+    /// A bridge that only knows Tctl, so a test can tell which `disk.*` readings are benchd's own.
+    struct OnlyTctl;
+    #[async_trait::async_trait]
+    impl HwBridge for OnlyTctl {
+        async fn call(&self, _cmd: BridgeCmd, _args: serde_json::Value) -> Result<serde_json::Value, BridgeError> {
+            Ok(json!({"readings": [{"id": "cpu.tctl", "label": "CPU Tctl", "group": "cpu", "unit": "C", "value": 51.5}]}))
+        }
+        fn status(&self) -> crate::backends::BridgeStatus {
+            crate::backends::BridgeStatus::Up
+        }
+    }
+
+    #[tokio::test]
+    async fn disk_readings_join_the_bridge_readings_in_one_snapshot_and_the_stats() {
+        let disks = Arc::new(FakeDisks::new(vec![
+            dsample("0 C:", Some(2_000_000.0), Some(500_000.0), Some(90.0)),
+            dsample("1 D: E:", Some(0.0), Some(0.0), Some(100.0)),
+            dsample("_Total", Some(1.0), Some(1.0), Some(1.0)),
+        ]));
+        let svc = SensorService::new(Arc::new(OnlyTctl), StatsStore::new()).with_disk_source(disks.clone());
+        let snap = svc.poll().await.unwrap();
+        let ids: Vec<&str> = snap.readings.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, ["cpu.tctl", "disk.0.read_rate", "disk.0.write_rate", "disk.0.busy", "disk.1.read_rate", "disk.1.write_rate", "disk.1.busy"]);
+        let busy = snap.readings.iter().find(|r| r.id == "disk.0.busy").unwrap();
+        assert_eq!((busy.value, busy.unit.as_str(), busy.label.as_str(), busy.group.as_str(), busy.device.as_deref()), (10.0, "%", "0 C:", "drives", Some("Test Disk 1TB")));
+        assert_eq!(svc.dropped(), 0);
+        // the same snapshot is what `latest_snapshot` (the bench runner) and the stats see
+        assert_eq!(svc.latest_snapshot(Duration::from_secs(5)).unwrap().readings.len(), snap.readings.len());
+        let st = svc.stats.result().stats;
+        assert_eq!(st["disk.0.read_rate"].n, 1);
+        assert_eq!(st["disk.0.read_rate"].max, 2_000_000.0);
+        assert!(!st.keys().any(|k| k.contains("Total")));
+        // second poll: the stats keep accumulating
+        svc.poll().await.unwrap();
+        assert_eq!(svc.stats.result().stats["disk.0.busy"].n, 2);
+        assert_eq!(disks.calls.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn disk_counters_win_over_a_bridge_disk_reading_with_the_same_id() {
+        // the fixture bridge also sends disk.0.read_rate (1048576); benchd's counter replaces it, it is never doubled
+        let disks = Arc::new(FakeDisks::new(vec![dsample("0 C:", Some(123.0), None, None)]));
+        let svc = SensorService::new(Arc::new(crate::fakes::FakeBridge::new()), StatsStore::new()).with_disk_source(disks);
+        let snap = svc.poll().await.unwrap();
+        let ours: Vec<&Reading> = snap.readings.iter().filter(|r| r.id == "disk.0.read_rate").collect();
+        assert_eq!(ours.len(), 1);
+        assert_eq!(ours[0].value, 123.0);
+        // the bridge's other disk ids are untouched
+        assert!(snap.readings.iter().any(|r| r.id == "disk.0.write_rate"));
+        assert_eq!(svc.dropped(), 0, "the fixture only has contract ids, the new ones included");
+    }
+
+    #[tokio::test]
+    async fn no_disk_samples_means_no_disk_readings_and_nothing_else_changes() {
+        // PDH unavailable (or only just primed): the source answers with nothing
+        let svc = SensorService::new(Arc::new(OnlyTctl), StatsStore::new()).with_disk_source(Arc::new(FakeDisks::new(vec![])));
+        let snap = svc.poll().await.unwrap();
+        assert_eq!(snap.readings.len(), 1);
+        assert!(!svc.stats.result().stats.keys().any(|k| k.starts_with("disk.")));
+        // a counter that has no value has no reading, the ones that do are kept
+        let svc = SensorService::new(Arc::new(OnlyTctl), StatsStore::new()).with_disk_source(Arc::new(FakeDisks::new(vec![dsample("2", None, Some(9.0), None)])));
+        let ids: Vec<String> = svc.poll().await.unwrap().readings.into_iter().map(|r| r.id).collect();
+        assert_eq!(ids, ["cpu.tctl", "disk.2.write_rate"]);
+        // and with no source at all (Linux today) nothing is added
+        let svc = SensorService::new(Arc::new(OnlyTctl), StatsStore::new());
+        assert_eq!(svc.poll().await.unwrap().readings.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_slow_disk_source_does_not_hold_up_the_bridge_readings() {
+        struct Slow;
+        impl DiskSource for Slow {
+            fn sample(&self) -> Vec<DiskSample> {
+                std::thread::sleep(Duration::from_millis(2500));
+                vec![dsample("0 C:", Some(1.0), Some(1.0), Some(50.0))]
+            }
+        }
+        let svc = SensorService::new(Arc::new(OnlyTctl), StatsStore::new()).with_disk_source(Arc::new(Slow));
+        let t = Instant::now();
+        let snap = svc.poll().await.unwrap();
+        assert!(t.elapsed() < Duration::from_millis(2000), "the poll waited {:?} for a slow counter", t.elapsed());
+        assert_eq!(snap.readings.len(), 1, "Tctl is there, the late disk readings are not");
+        assert_eq!(snap.readings[0].id, "cpu.tctl");
+    }
+
+    #[tokio::test]
+    async fn a_panicking_disk_source_costs_only_the_disk_readings() {
+        struct Boom;
+        impl DiskSource for Boom {
+            fn sample(&self) -> Vec<DiskSample> {
+                panic!("counter exploded");
+            }
+        }
+        let svc = SensorService::new(Arc::new(OnlyTctl), StatsStore::new()).with_disk_source(Arc::new(Boom));
+        assert_eq!(svc.poll().await.unwrap().readings.len(), 1);
+        assert_eq!(svc.poll().await.unwrap().readings.len(), 1);
     }
 }

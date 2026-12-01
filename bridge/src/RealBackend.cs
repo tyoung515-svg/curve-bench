@@ -12,10 +12,12 @@ namespace CurveBench.Bridge
         private readonly ZsSide _zs;
         private readonly LhmSide _lhm;
         private readonly MapConfig _map;
+        private readonly HwinfoShm _hwinfo;   // optional second source (per-core VID, per-thread effective clocks); null with --no-hwinfo
 
         public RealBackend(Options o)
         {
             _map = BuildMapConfig(o);
+            _hwinfo = o.NoHwinfo ? null : new HwinfoShm();
             _zs = new ZsSide(o.PmLimits);
             _lhm = new LhmSide();
 
@@ -67,11 +69,24 @@ namespace CurveBench.Bridge
             }
             else Program.Log("board profile: none for this board; only the built-in name rules apply");
 
+            // CPU family from the OS ("AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD"): 26 = 1Ah = Zen 5, whose LHM per-core VID is wrong
+            cfg.CpuFamily = FamilyFromIdentifier(Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER"));
+            Program.Log("cpu family: " + (cfg.CpuFamily == 0 ? "unknown" : cfg.CpuFamily.ToString() + " (0x" + cfg.CpuFamily.ToString("X") + ")"));
+
             // logical processor -> core
             cfg.LogicalToCore = Topology.Read(Program.Log);
             if (cfg.LogicalToCore != null)
                 Program.Log("topology: " + Topology.LogicalCount(cfg.LogicalToCore) + " logical processors on " + Topology.CoreCount(cfg.LogicalToCore) + " cores (from the OS)");
             return cfg;
+        }
+
+        /// <summary>"Family 26 Model 68 ..." -> 26; 0 when the text has no family.</summary>
+        internal static int FamilyFromIdentifier(string identifier)
+        {
+            if (string.IsNullOrEmpty(identifier)) return 0;
+            System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(identifier, @"Family\s+(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            int fam;
+            return m.Success && int.TryParse(m.Groups[1].Value, out fam) ? fam : 0;
         }
 
         private static bool IsElevated()
@@ -99,6 +114,16 @@ namespace CurveBench.Bridge
             return h;
         }
 
+        public object Status()
+        {
+            bool pawnOk = _zs.PawnIoState == "ok";
+            JObj o = new JObj();
+            o.Add("pawnio", _zs.PawnIoState);
+            o.Add("pawnio_detail", pawnOk ? null : (_zs.InitError ?? _lhm.InitError));
+            o.Add("hwinfo", _hwinfo != null ? _hwinfo.Report() : HwinfoShm.DisabledReport());
+            return o;
+        }
+
         public object Probe() { return _zs.Probe(); }
         public object CoRead() { return _zs.CoRead(); }
         public object PboRead() { return _zs.PboRead(); }
@@ -107,6 +132,9 @@ namespace CurveBench.Bridge
         public object Sensors()
         {
             List<RawSensor> raws = _lhm.Collect();
+            // HWiNFO's table, when it is running with shared memory on and fresh; null otherwise (then LHM alone, see HwinfoSource.cs)
+            _map.Hwinfo = _hwinfo != null ? _hwinfo.Read() : null;
+            if (_map.CpuCodename == null && _zs.Up) { try { _map.CpuCodename = _zs.CodeName(); } catch (Exception) { } }
             List<MappedReading> mapped = SensorMapper.Map(raws, _map);
             List<object> readings = new List<object>(mapped.Count);
             foreach (MappedReading m in mapped) readings.Add(m.ToJson());
@@ -115,6 +143,7 @@ namespace CurveBench.Bridge
 
         public void Dispose()
         {
+            if (_hwinfo != null) _hwinfo.Dispose();
             _lhm.Dispose();
             _zs.Dispose();
         }

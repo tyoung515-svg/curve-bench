@@ -130,7 +130,9 @@ fn setting<'a>(t: &'a BiosTune, form: &str, prompt: &str) -> &'a BiosSetting {
 #[tokio::test(flavor = "multi_thread")]
 async fn tune_bios_through_the_method_reproduces_the_golden_c9_values() {
     let Some(dir) = nvram_dir() else { return };
-    let mut r = rig(bios_reader(Box::new(FileSource::dir(dir)), "1804"), Arc::new(FakeEventSource::new(None)), Arc::new(FakeLedger::new()));
+    // Pin the C9 dump: FileSource::dir takes the newest file, and later boots (C10: core 1 = -25) add newer dumps.
+    let golden = dir.join("VARSTORE_OCMR_SETTINGS_NAME-20261130-222533.bin");
+    let mut r = rig(bios_reader(Box::new(FileSource::file(golden)), "1804"), Arc::new(FakeEventSource::new(None)), Arc::new(FakeLedger::new()));
 
     // system.info: probed reality. The read worked, so nvram_read is true; the layout comes from the board + BIOS version.
     let info: SystemInfo = serde_json::from_value(r.ok("system.info", json!({})).await).unwrap();
@@ -138,6 +140,10 @@ async fn tune_bios_through_the_method_reproduces_the_golden_c9_values() {
     assert_eq!(info.caps.ifr_layout.as_deref(), Some("asus-ocmr/1804"));
     assert_eq!(info.cpu.cores, 16);
     assert!(!info.caps.co_write && !info.caps.pbo_write && !info.caps.shaper_write);
+    // the SMU lamp on the owner's PC: the (fake) SMU reads CO and PBO limits but not Curve Shaper, the real BIOS reader supplies the Shaper: green
+    let st: StatusResult = serde_json::from_value(r.ok("status.get", json!({})).await).unwrap();
+    let smu = st.components.iter().find(|c| c.id == "smu").unwrap();
+    assert_eq!((smu.state, smu.detail.as_str()), (ComponentState::Ok, "CO from SMU, Shaper from BIOS (SMU 98.82.0)."));
 
     let res = r.ok("tune.bios", json!({})).await;
     let t: BiosTune = serde_json::from_value(res).unwrap();
@@ -196,6 +202,19 @@ async fn an_unmapped_bios_is_unsupported_everywhere_and_never_fake() {
     assert_eq!(e["code"], err::UNSUPPORTED);
     let m = e["message"].as_str().unwrap();
     assert!(m.contains("not mapped") && m.contains("9999"), "{m}");
+    // the BIOS lamp: with the dump the variable reads but nothing can be decoded (amber, says why); without it nothing is available (grey)
+    let s: StatusResult = serde_json::from_value(r.ok("status.get", json!({})).await).unwrap();
+    let bios = s.components.iter().find(|c| c.id == "bios").unwrap();
+    if nvram_dir().is_some() {
+        assert_eq!(bios.state, ComponentState::Warn, "{}", bios.detail);
+        assert!(bios.detail.contains("no layout for BIOS 9999"), "{}", bios.detail);
+    } else {
+        assert_eq!(bios.state, ComponentState::Off, "{}", bios.detail);
+    }
+    // the SMU lamp: no layout, so the BIOS cannot supply the Curve Shaper the SMU cannot read: amber, and it says so
+    let smu = s.components.iter().find(|c| c.id == "smu").unwrap();
+    assert_eq!(smu.state, ComponentState::Warn, "{}", smu.detail);
+    assert!(smu.detail.contains("Curve Shaper read is not supported on SMU 98.82.0") && smu.detail.ends_with("The BIOS settings do not provide it either."), "{}", smu.detail);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -209,6 +228,15 @@ async fn an_unreadable_nvram_keeps_the_layout_but_not_the_capability() {
     let e = r.err("tune.bios", json!({})).await;
     assert_eq!(e["code"], err::UNSUPPORTED);
     assert!(e["message"].as_str().unwrap().contains("cannot read VARSTORE_OCMR_SETTINGS_NAME"), "{e}");
+    // the BIOS lamp: a layout matched, the read fails: a fault that says what could not be read
+    let s: StatusResult = serde_json::from_value(r.ok("status.get", json!({})).await).unwrap();
+    let bios = s.components.iter().find(|c| c.id == "bios").unwrap();
+    assert_eq!(bios.state, ComponentState::Fail);
+    assert!(bios.detail.starts_with("Cannot read the BIOS settings (NVRAM)") && bios.detail.contains("VARSTORE_OCMR_SETTINGS_NAME"), "{}", bios.detail);
+    // the SMU lamp: the NVRAM cannot be read, so the Shaper is nowhere: amber (not red: the SMU itself reads CO and PBO limits)
+    let smu = s.components.iter().find(|c| c.id == "smu").unwrap();
+    assert_eq!(smu.state, ComponentState::Warn, "{}", smu.detail);
+    assert!(smu.detail.contains("The BIOS settings do not provide it either."), "{}", smu.detail);
 }
 
 // ====================================================================================================
@@ -238,9 +266,9 @@ async fn ledger_round_trip_through_the_methods_after_the_real_import() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("ledger.db");
 
-    // `benchd import-ledger`: 24 runs, 12 profiles, 23 events (the numbers for that export), and a second run changes nothing
+    // `benchd import-ledger`: 24 runs, 12 profiles, 24 events (the export's 23 notes plus the memory kit row), and a second run changes nothing
     let rep = import(&export, &db);
-    assert_eq!((rep["inserted"]["run"].as_u64(), rep["inserted"]["profile"].as_u64(), rep["inserted"]["event"].as_u64()), (Some(24), Some(12), Some(23)), "{rep}");
+    assert_eq!((rep["inserted"]["run"].as_u64(), rep["inserted"]["profile"].as_u64(), rep["inserted"]["event"].as_u64()), (Some(24), Some(12), Some(24)), "{rep}");
     assert!(rep["conflicts"].as_array().unwrap().is_empty(), "{rep}");
     let again = import(&export, &db);
     assert_eq!(again["inserted"]["run"], 0);
@@ -257,8 +285,8 @@ async fn ledger_round_trip_through_the_methods_after_the_real_import() {
     let runs = r.ok("ledger.query", q("run")).await["rows"].as_array().unwrap().clone();
     let profiles = r.ok("ledger.query", q("profile")).await["rows"].as_array().unwrap().clone();
     let events = r.ok("ledger.query", q("event")).await["rows"].as_array().unwrap().clone();
-    assert_eq!((runs.len(), profiles.len(), events.len()), (24, 12, 23));
-    assert_eq!(r.ok("ledger.query", json!({})).await["rows"].as_array().unwrap().len(), 59);
+    assert_eq!((runs.len(), profiles.len(), events.len()), (24, 12, 24));
+    assert_eq!(r.ok("ledger.query", json!({})).await["rows"].as_array().unwrap().len(), 60);
 
     // newest first, by instant (rows carry different offsets)
     let all = r.ok("ledger.query", json!({})).await["rows"].as_array().unwrap().clone();
@@ -316,7 +344,7 @@ async fn events_are_tagged_with_the_profile_in_effect_from_the_imported_ledger()
     assert!(!tags.contains(&"null"));
 
     // the ledger rows the app reads back are the same events (the live watch stores them; list itself does not write)
-    assert_eq!(r.ok("ledger.query", json!({"kind": "event", "limit": 1000})).await["rows"].as_array().unwrap().len(), 23, "list is read-only");
+    assert_eq!(r.ok("ledger.query", json!({"kind": "event", "limit": 1000})).await["rows"].as_array().unwrap().len(), 24, "list is read-only (23 notes + the memory kit row)");
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -66,6 +66,16 @@ struct Inner {
     down: bool,
 }
 
+/// What the status lamp needs; kept apart from `Inner` (a tokio mutex held across requests) so `health()` never waits for one.
+#[derive(Default)]
+struct HealthLog {
+    gave_up: bool,
+    ever_started: bool,
+    restarts: u32,
+    restarted: Option<(Instant, String)>,
+    last_failure: Option<String>,
+}
+
 pub struct BridgeClient {
     cfg: BridgeConfig,
     inner: Mutex<Inner>,
@@ -74,6 +84,7 @@ pub struct BridgeClient {
     notices_tx: mpsc::UnboundedSender<BridgeNotice>,
     notices_rx: StdMutex<Option<mpsc::UnboundedReceiver<BridgeNotice>>>,
     stderr_tail: Arc<StdMutex<VecDeque<String>>>,
+    health: StdMutex<HealthLog>,
 }
 
 enum Failure {
@@ -92,6 +103,7 @@ impl BridgeClient {
             notices_tx: tx,
             notices_rx: StdMutex::new(Some(rx)),
             stderr_tail: Arc::new(StdMutex::new(VecDeque::new())),
+            health: StdMutex::new(HealthLog::default()),
         }
     }
 
@@ -197,6 +209,7 @@ impl BridgeClient {
 
     /// Account for a death. Returns true when the bridge is now `Down`.
     fn on_death(&self, g: &mut Inner, why: &str, lived: Option<Duration>) -> bool {
+        self.health.lock().unwrap().last_failure = Some(why.to_string());
         if lived.is_some_and(|l| l >= self.cfg.healthy_reset) {
             g.restarts_used = 0;
         }
@@ -206,6 +219,7 @@ impl BridgeClient {
             false
         } else {
             g.down = true;
+            self.health.lock().unwrap().gave_up = true;
             self.up.store(false, Ordering::SeqCst);
             log_warn!("cb-bridge failed again ({why}); giving up, bridge is down");
             let _ = self.notices_tx.send(BridgeNotice::Down(why.to_string()));
@@ -235,6 +249,14 @@ impl BridgeClient {
                                 p.since = Instant::now();
                                 g.proc = Some(p);
                                 self.up.store(true, Ordering::SeqCst);
+                                {
+                                    let mut h = self.health.lock().unwrap();
+                                    if g.ever_started {
+                                        h.restarts += 1;
+                                        h.restarted = Some((Instant::now(), crate::util::now_ts()));
+                                    }
+                                    h.ever_started = true;
+                                }
                                 if g.ever_started {
                                     let _ = self.notices_tx.send(BridgeNotice::Restarted);
                                 }
@@ -287,6 +309,19 @@ impl HwBridge for BridgeClient {
 
     fn status(&self) -> BridgeStatus {
         if self.up.load(Ordering::SeqCst) { BridgeStatus::Up } else { BridgeStatus::Down }
+    }
+
+    fn health(&self) -> BridgeHealth {
+        let h = self.health.lock().unwrap();
+        BridgeHealth {
+            status: self.status(),
+            gave_up: h.gave_up,
+            restarts: h.restarts,
+            restarted_ago: h.restarted.as_ref().map(|(t, _)| t.elapsed()),
+            restarted_at: h.restarted.as_ref().map(|(_, s)| s.clone()),
+            last_failure: h.last_failure.clone(),
+            ever_started: h.ever_started,
+        }
     }
 
     async fn shutdown(&self) {

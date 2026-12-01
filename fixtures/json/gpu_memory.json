@@ -1,0 +1,33 @@
+{
+  "ts": "2026-12-01T10:00:00+07:00",
+  "adapters": [
+    {
+      "gpu": 0,
+      "luid": "0x00000000_0x0000F3A1",
+      "name": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "dedicated_total": 17171480576,
+      "dedicated_used": 2989297664,
+      "processes": [
+        {"pid": 4120, "name": "game.exe", "dedicated": 1288490188},
+        {"pid": 5532, "name": "browser.exe", "dedicated": 611058278},
+        {"pid": 1104, "name": "compositor.exe", "dedicated": 322961408},
+        {"pid": 7720, "name": "editor.exe", "dedicated": 201326592},
+        {"pid": 3380, "name": "chat.exe", "dedicated": 83886080}
+      ],
+      "process_count": 14
+    },
+    {
+      "gpu": 1,
+      "luid": "0x00000000_0x0000F3B7",
+      "name": "AMD Radeon(TM) Graphics",
+      "dedicated_total": 2147483648,
+      "dedicated_used": 188743680,
+      "processes": [
+        {"pid": 1104, "name": "compositor.exe", "dedicated": 125829120},
+        {"pid": 5532, "name": "browser.exe", "dedicated": 41943040}
+      ],
+      "process_count": 6
+    }
+  ],
+  "note": "Shared memory counts under each process."
+}

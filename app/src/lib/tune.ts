@@ -1,4 +1,4 @@
-import type { Pbo, ShaperCell } from "./types";
+import type { Pbo, ShaperCell, ShaperGrid } from "./types";
 import { signed } from "./format";
 
 /** The five marking states, as in the mockup legend. */
@@ -77,3 +77,22 @@ export const PBO_ROWS: PboRow[] = [
 
 export const SHAPER_ROWS = ["Min", "Low", "Med", "High", "Max"];
 export const SHAPER_COLS = ["Low temp", "Med temp", "High temp"];
+
+/** One row of a core's idle offset: the Curve Shaper's value and the CO plus it. */
+export interface IdleOffset {
+  shaper: number;
+  total: number;
+}
+
+/**
+ * A core's effective offset at idle and light load: its CO plus the Curve Shaper's Min and Low rows (the low-temperature column, which is
+ * where an idle PC sits). The Shaper is global, so a deeper CO can be paid for there: raising Min and Low by the same number of steps
+ * leaves the idle offset where it was and costs almost nothing at light load. A row that is Auto, Off or not readable has no number.
+ */
+export function idleOffsets(co: number | null | undefined, grid: ShaperGrid | null | undefined): { min: IdleOffset | null; low: IdleOffset | null } {
+  const at = (row: number): IdleOffset | null => {
+    const v = shaperNumber(grid?.[row]?.[0]);
+    return co === null || co === undefined || v === null ? null : { shaper: v, total: co + v };
+  };
+  return { min: at(0), low: at(1) };
+}

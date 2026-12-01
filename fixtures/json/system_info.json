@@ -29,6 +29,6 @@
   "fans_read": true,
   "fans_write": false
  },
- "benchd_version": "0.1.0",
+ "benchd_version": "0.2.0-preview",
  "bridge": "up"
 }

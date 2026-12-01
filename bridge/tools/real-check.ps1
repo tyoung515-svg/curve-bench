@@ -101,6 +101,7 @@ try {
     $co = Rpc 'co_read'
     $pbo = Rpc 'pbo_read'
     $shaper = Rpc 'shaper_read'
+    $stat = Rpc 'status'
     $s1 = Rpc 'sensors'
     Start-Sleep -Seconds 2
     $s2 = Rpc 'sensors'
@@ -175,14 +176,37 @@ if ($shaper.ok -eq $false -and $shaper.status -eq 'UNKNOWN_CMD' -and -not (Has $
 elseif ($shaper.ok -eq $true) { Note 'WARN' 'SMU answered a Curve Shaper grid. This firmware was expected to answer UNKNOWN_CMD. Compare with the BIOS values before using it (decode is unverified).'; Write-Host ("  " + ($shaper.result | ConvertTo-Json -Depth 6 -Compress)) }
 else { Note 'WARN' "shaper_read failed with status '$($shaper.status)': $($shaper.error)" }
 
+Write-Host "`n=== status (what the title-bar lamps show)"
+if ($stat.ok -ne $true) { Note 'FAIL' "status failed: $($stat.error)" }
+else {
+    $hwst = $stat.result.hwinfo
+    Write-Host ("  pawnio={0} hwinfo={1} poll_age_s={2} running={3} was_ok={4} reason={5}" -f $stat.result.pawnio, $hwst.state, $hwst.poll_age_s, $hwst.running, $hwst.was_ok, $hwst.reason)
+    if ($stat.result.pawnio -eq $hello.result.pawnio) { Note 'PASS' 'status.pawnio is the same as hello.pawnio' } else { Note 'FAIL' "status.pawnio $($stat.result.pawnio) vs hello.pawnio $($hello.result.pawnio)" }
+    if (-not $Fake) {
+        $vidNow = @($s1.result.readings | Where-Object { $_.id -eq 'cpu.vid' }).Count -gt 0
+        if (($hwst.state -eq 'ok') -eq $vidNow) { Note 'PASS' "status.hwinfo.state is '$($hwst.state)' and cpu.vid is $(if ($vidNow) { 'present' } else { 'absent' }): the lamp and the sensors agree" }
+        else { Note 'WARN' "status.hwinfo.state '$($hwst.state)' but cpu.vid present = $vidNow (a poll may have fallen between the two calls)" }
+    }
+}
+
 Write-Host "`n=== sensors"
 if ($s1.ok -ne $true) { Note 'FAIL' "sensors failed: $($s1.error)" }
 else {
     $ids = @($s1.result.readings | ForEach-Object { $_.id })
     Write-Host "  $($ids.Count) readings"
-    $idRe = '^(cpu\.(tctl|package_power|usage|vcore|vid|vsoc|vmisc|vddio)|cpu\.ccd\d+\.temp|cpu\.core\.\d+\.(usage|clock|eff_clock|vid)|mem\.dimm\.[A-Z]\d\.temp|mem\.ram\.(used|total)|gpu\.\d+\.(temp|hotspot|power|usage|vram\.used|vram\.total)|board\.(vrm|chipset|mb)\.temp|fan\.[a-z0-9_]+\.(rpm|duty)|drive\.\d+\.temp)$'
+    $idRe = '^(cpu\.(tctl|package_power|usage|vcore|vid|vsoc|vmisc|vddio)|cpu\.ccd\d+\.temp|cpu\.core\.\d+\.(usage|usage_min|clock|eff_clock|vid|power)|mem\.dimm\.[A-Z]\d\.temp|mem\.ram\.(used|total)|gpu\.\d+\.(temp|hotspot|power|usage|vram\.used|vram\.total|core_clock|mem_clock|vcore|mem_temp)|gpu\.\d+\.fan\.\d+\.rpm|board\.(vrm|chipset|mb)\.temp|fan\.[a-z0-9_]+\.(rpm|duty)|drive\.\d+\.(temp|read_total|write_total))$'
     $notInTable = @($ids | Where-Object { $_ -notmatch $idRe })
     if ($notInTable.Count -eq 0) { Note 'PASS' 'all ids are in the CONTRACTS.md table' } else { Note 'FAIL' "ids not in the table: $($notInTable -join ', ')" }
+    # 0.2: device on every cpu/gpu/drive reading, integrated only on iGPU readings (the fixture snapshot predates both)
+    $noDevice = @($s1.result.readings | Where-Object { $_.id -match '^(cpu|gpu|drive)\.' -and -not (Has $_ 'device') })
+    if ($Fake) { }
+    elseif ($noDevice.Count -eq 0) { Note 'PASS' 'every cpu.* / gpu.* / drive.* reading carries device' } else { Note 'WARN' "readings without device: $(($noDevice | ForEach-Object { $_.id }) -join ', ')" }
+    $integ = @($s1.result.readings | Where-Object { Has $_ 'integrated' })
+    if (-not $Fake) { Write-Host ("  integrated:true on " + $integ.Count + " reading(s) of: " + ((@($integ | ForEach-Object { $_.device }) | Select-Object -Unique) -join ', ') + " (should be the iGPU only)") }
+    if (-not $Fake) {
+        $new = @($ids | Where-Object { $_ -match '^(cpu\.core\.\d+\.power|gpu\.\d+\.(core_clock|mem_clock|vcore|mem_temp|fan\.\d+\.rpm)|drive\.\d+\.(read_total|write_total))$' })
+        Write-Host "  0.2 detail ids present: $($new.Count)"
+    }
     if (@($ids | Select-Object -Unique).Count -eq $ids.Count) { Note 'PASS' 'ids unique' } else { Note 'FAIL' 'duplicate ids' }
     if ($hello.ok -eq $true -and $hello.result.cores) {
         $nCores = [int]$hello.result.cores
@@ -191,8 +215,12 @@ else {
         $usageIds = @($ids | Where-Object { $_ -match '^cpu\.core\.\d+\.usage$' })
         if ($usageIds.Count -eq $nCores) { Note 'PASS' "per-core usage for all $nCores physical cores" } else { Note 'WARN' "per-core usage for $($usageIds.Count) cores, expected $nCores (see the bridge log for 'per-core usage skipped')" }
         $vidIds = @($ids | Where-Object { $_ -match '^cpu\.core\.\d+\.vid$' })
-        if ($Fake) { }   # the fixture snapshot predates per-core VIDs
-        elseif ($vidIds.Count -eq $nCores -and $ids -contains 'cpu.vid') { Note 'PASS' "per-core VID for all $nCores cores plus cpu.vid" } else { Note 'WARN' "per-core VID count $($vidIds.Count), cpu.vid present: $($ids -contains 'cpu.vid')" }
+        if ($Fake) { }   # the fixture snapshot is the HWiNFO machine; real mode is what this checks
+        elseif ($vidIds.Count -eq $nCores -and $ids -contains 'cpu.vid') { Note 'PASS' "per-core VID for all $nCores cores plus cpu.vid (source: $((@($s1.result.readings | Where-Object { $_.id -eq 'cpu.vid' })[0]).source); 'hwinfo' = HWiNFO shared memory on)" }
+        elseif ($vidIds.Count -eq 0 -and -not ($ids -contains 'cpu.vid')) { Note 'PASS' 'no per-core VID and no cpu.vid: HWiNFO shared memory is off, and LHM per-core VID is wrong on Zen 5 so it is left out' }
+        else { Note 'WARN' "per-core VID count $($vidIds.Count), cpu.vid present: $($ids -contains 'cpu.vid')" }
+        $minIds = @($ids | Where-Object { $_ -match '^cpu\.core\.\d+\.usage_min$' })
+        if ($minIds.Count -eq $usageIds.Count) { Note 'PASS' "usage_min (less busy thread) for the same $($minIds.Count) cores as usage" } else { Note 'WARN' "usage_min for $($minIds.Count) cores, usage for $($usageIds.Count)" }
     }
     $wantBoard = 'fan.cpu.rpm', 'fan.cpu.duty', 'fan.cha4.rpm', 'fan.cha5.rpm', 'fan.pump.rpm', 'board.mb.temp'
     $haveBoard = @($wantBoard | Where-Object { $ids -contains $_ })

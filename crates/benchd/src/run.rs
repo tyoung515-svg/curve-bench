@@ -80,6 +80,8 @@ pub struct RunOptions {
     pub poll_ms: Option<u64>,
     pub stats_persist_secs: Option<u64>,
     pub watchdog_secs: Option<u64>,
+    /// How often the status lamps are re-checked, in ms (default 2000; floor 50).
+    pub status_ms: Option<u64>,
 }
 
 impl RunOptions {
@@ -108,6 +110,7 @@ impl RunOptions {
             poll_ms: None,
             stats_persist_secs: None,
             watchdog_secs: None,
+            status_ms: None,
         }
     }
 }
@@ -261,10 +264,16 @@ pub fn daemon_config(opts: &RunOptions) -> DaemonConfig {
     if let Some(s) = opts.stats_persist_secs {
         c.stats_persist_every = Duration::from_secs(s.max(1));
     }
+    if let Some(ms) = opts.status_ms {
+        c.status_tick = Duration::from_millis(ms.max(50));
+    }
     if let Some(s) = opts.watchdog_secs {
         c.watchdog_tick = Duration::from_secs(s.max(1));
     }
     c.record_runs = !bench_is_stand_in(opts);
+    // the fake backends answer from the fixtures, which already hold disk readings
+    c.disk_counters = !opts.fake;
+    c.gpu_counters = !opts.fake;
     c
 }
 
@@ -280,6 +289,10 @@ pub async fn run_daemon(opts: RunOptions, shutdown: impl Future<Output = ()>) ->
 
     let backends = build_backends(&opts);
     let daemon = Daemon::new(daemon_config(&opts), backends);
+    if opts.fake {
+        // the all-fake machine answers `gpu.memory` from made-up processes, like the rest of its data
+        daemon.gpu_mem.set_source(Arc::new(crate::gpumem::FakeGpuMem::demo()));
+    }
     daemon.start();
     // A run still marked running in the runner's journal never finished (the machine froze, lost power, or benchd was killed
     // mid-test). Close it with the last crumb and the reason, and write it to the ledger, before any client can connect.

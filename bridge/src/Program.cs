@@ -22,6 +22,10 @@ namespace CurveBench.Bridge
         public string BoardModel;    // test tool: pretend this board model (with --map-dump)
         public string TopologySpec;  // test tool: synthetic logical->core table (with --map-dump), e.g. pairs:16
         public bool ShowTopology;    // print the OS logical-processor -> core table and exit
+        public bool NoHwinfo;        // never read HWiNFO's shared memory (LibreHardwareMonitor only)
+        public bool HwinfoProbe;     // print what HWiNFO's shared memory offers (read only, no elevation, no driver) and exit
+        public bool HwinfoLive;      // test tool: --map-dump also reads the REAL HWiNFO shared memory
+        public int CpuFamily;        // test tool: pretend this CPU family (26 = Zen 5) with --map-dump
         public bool SelfTestMap;    // run the sensor-mapper self test and exit
         public bool SelfTestLoad;   // load the vendored libraries (no hardware access) and check what the real backend relies on
         public bool Version;
@@ -30,7 +34,7 @@ namespace CurveBench.Bridge
 
     internal static class Program
     {
-        public const string Version = "0.1.0";
+        public const string Version = "0.2.0-preview";
 
         private static TextWriter _out;
 
@@ -55,6 +59,16 @@ namespace CurveBench.Bridge
                     case "--selftest-map": o.SelfTestMap = true; break;
                     case "--selftest-load": o.SelfTestLoad = true; break;
                     case "--show-topology": o.ShowTopology = true; break;
+                    case "--no-hwinfo": o.NoHwinfo = true; break;
+                    case "--hwinfo-probe": o.HwinfoProbe = true; break;
+                    case "--hwinfo-live": o.HwinfoLive = true; break;
+                    case "--cpu-family":
+                        {
+                            int fam;
+                            if (i + 1 >= args.Length || !int.TryParse(args[i + 1], out fam)) return Usage("--cpu-family needs a number (26 = Zen 5)");
+                            o.CpuFamily = fam; i++;
+                        }
+                        break;
                     case "--boards":
                         if (i + 1 >= args.Length) return Usage("--boards needs a directory");
                         o.BoardsDir = args[++i];
@@ -92,6 +106,7 @@ namespace CurveBench.Bridge
             if (o.SelfTestMap) return MapSelfTest.Run(delegate(string line) { WriteRaw(line); });
             if (o.SelfTestLoad) return LoadSelfTest.Run(delegate(string line) { WriteRaw(line); });
             if (o.ShowTopology) return MapTools.ShowTopology(delegate(string line) { WriteRaw(line); });
+            if (o.HwinfoProbe) return MapTools.HwinfoProbe(delegate(string line) { WriteRaw(line); });
             if (o.MapDump != null) return MapTools.MapDump(o, delegate(string line) { WriteRaw(line); });
 
             IBackend backend = null;
@@ -185,6 +200,7 @@ namespace CurveBench.Bridge
                     case "co_read": result = backend.CoRead(); break;
                     case "pbo_read": result = backend.PboRead(); break;
                     case "shaper_read": result = backend.ShaperRead(); break;
+                    case "status": result = backend.Status(); break;
                     case "quit":
                         quit = true;
                         result = new JObj().Add("ok", true);
@@ -240,7 +256,7 @@ namespace CurveBench.Bridge
         {
             WriteRaw("cb-bridge " + Version + " - Curve Bench Windows hardware bridge (read only)");
             WriteRaw("Protocol: one JSON request per line on stdin, one JSON response per line on stdout; log on stderr.");
-            WriteRaw("Commands: hello probe sensors co_read pbo_read shaper_read quit (anything else is refused)");
+            WriteRaw("Commands: hello probe sensors co_read pbo_read shaper_read status quit (anything else is refused)");
             WriteRaw("");
             WriteRaw("  --fake                answer from fixtures/json, no hardware, no driver");
             WriteRaw("  --fixtures <dir>      fixtures/json directory for --fake (default: search upward, or CB_FIXTURES_JSON)");
@@ -251,6 +267,9 @@ namespace CurveBench.Bridge
             WriteRaw("  --boards <dir>        board profile folder (default: boards next to the exe)");
             WriteRaw("  --show-topology       print the OS logical-processor -> physical-core table and exit (OS query only)");
             WriteRaw("  --map-dump <file>     test tool: run a saved --dump-sensors file (UTF-8 JSON lines) through the mapper; with --board-vendor/--board-model/--topology/--boards");
+            WriteRaw("  --no-hwinfo           never read HWiNFO's shared memory (optional source of per-core VID and per-thread effective clocks)");
+            WriteRaw("  --hwinfo-probe        print what HWiNFO's shared memory offers to the bridge (read only; needs HWiNFO with Shared Memory Support on) and exit");
+            WriteRaw("  --hwinfo-live, --cpu-family <n>   with --map-dump: also read the real HWiNFO map / pretend this CPU family (26 = Zen 5)");
             WriteRaw("  --selftest-load       load ZenStates-Core / LibreHardwareMonitorLib and check the members the real backend uses (no hardware, no driver)");
             WriteRaw("  --version, --help");
             WriteRaw("");

@@ -45,6 +45,59 @@ async fn a_healthy_bridge_answers_every_read_command() {
 }
 
 #[tokio::test]
+async fn the_status_command_is_on_the_allowlist_and_answers_in_the_contract_shape() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("wire.log");
+    let c = client(&["--log", log.to_str().unwrap()]);
+    let v = c.call(BridgeCmd::Status, json!({})).await.unwrap();
+    let r: cb_types::BridgeStatusReport = serde_json::from_value(v).unwrap();
+    assert_eq!((r.pawnio.as_str(), r.hwinfo.state.as_str()), ("ok", "ok"));
+    assert_eq!(count_cmd(&log, "status"), 1);
+    // it is a read: asking again does not start another process
+    c.call(BridgeCmd::Status, json!({})).await.unwrap();
+    assert_eq!(count_cmd(&log, "hello"), 1);
+    // and nothing that acts on HWiNFO exists on the wire
+    for bad in ["hwinfo_restart", "restart_hwinfo", "status_fix", "kill"] {
+        assert!(matches!(c.call_raw(bad, json!({})).await.unwrap_err(), BridgeError::NotAllowed(_)), "{bad}");
+    }
+    c.shutdown().await;
+}
+
+#[tokio::test]
+async fn health_counts_restarts_and_remembers_giving_up() {
+    // a bridge that never started has nothing to report but "down"
+    let c = client(&[]);
+    let h = c.health();
+    assert_eq!((h.status, h.gave_up, h.restarts, h.ever_started, h.restarted_ago.is_none()), (BridgeStatus::Down, false, 0, false, true));
+    c.call(BridgeCmd::Hello, json!({})).await.unwrap();
+    let h = c.health();
+    assert_eq!((h.status, h.gave_up, h.restarts, h.ever_started), (BridgeStatus::Up, false, 0, true));
+    assert!(h.restarted_ago.is_none() && h.restarted_at.is_none(), "the first start is not a restart");
+    c.shutdown().await;
+
+    // one crash, one restart: counted, dated, and the bridge is up again
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join("crashed");
+    let c = client(&["--crash-after", "2", "--crash-marker", marker.to_str().unwrap()]);
+    c.call(BridgeCmd::Sensors, json!({})).await.unwrap();
+    c.call(BridgeCmd::CoRead, json!({})).await.unwrap();
+    let h = c.health();
+    assert_eq!((h.status, h.gave_up, h.restarts), (BridgeStatus::Up, false, 1));
+    assert!(h.restarted_ago.unwrap() < Duration::from_secs(30));
+    assert!(h.restarted_at.as_deref().is_some_and(|t| chrono::DateTime::parse_from_rfc3339(t).is_ok()));
+    assert!(h.last_failure.is_some(), "why the first process died is kept");
+    c.shutdown().await;
+
+    // a second death: gave up, with the reason
+    let c = client(&["--crash-after", "1"]);
+    assert_eq!(c.call(BridgeCmd::Sensors, json!({})).await.unwrap_err(), BridgeError::Down);
+    let h = c.health();
+    assert_eq!((h.status, h.gave_up), (BridgeStatus::Down, true));
+    assert!(h.last_failure.is_some());
+    assert_eq!(h.restarts, 1, "the process that came back after the first death was counted");
+}
+
+#[tokio::test]
 async fn nothing_off_the_allowlist_ever_reaches_the_bridge() {
     let dir = tempfile::tempdir().unwrap();
     let log = dir.path().join("wire.log");
@@ -60,7 +113,7 @@ async fn nothing_off_the_allowlist_ever_reaches_the_bridge() {
     for l in &wire {
         let v: serde_json::Value = serde_json::from_str(l).unwrap();
         let cmd = v["cmd"].as_str().unwrap();
-        assert!(["hello", "sensors", "quit"].contains(&cmd), "unexpected command on the wire: {l}");
+        assert!(["hello", "sensors", "status", "quit"].contains(&cmd), "unexpected command on the wire: {l}");
     }
     assert!(!wire.iter().any(|l| l.contains("set_co") || l.contains("co_write") || l.contains("write")), "no write command was sent");
 }

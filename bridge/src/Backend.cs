@@ -26,5 +26,7 @@ namespace CurveBench.Bridge
         object CoRead();
         object PboRead();
         object ShaperRead();
+        /// <summary>The bridge command `status`: PawnIO state and HWiNFO's shared memory, for the status lamps. No hardware access.</summary>
+        object Status();
     }
 }

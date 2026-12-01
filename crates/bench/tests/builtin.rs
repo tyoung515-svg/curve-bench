@@ -333,6 +333,8 @@ fn the_real_load_driver_runs_through_execute_for_under_a_second() {
         done_text: "DONE all rounds finished, no freeze",
         record_csv: false,
         stop_on_whea: false,
+        probe: None,
+        soak: None,
     };
     assert_eq!(plan.max_threads(), 1);
     let load = Arc::new(ThreadLoad::new(1));
@@ -342,6 +344,7 @@ fn the_real_load_driver_runs_through_execute_for_under_a_second() {
         sensors: Arc::new(cb_bench::fakes::FakeSensors::typical(2)),
         events: Arc::new(cb_bench::fakes::FakeEvents::new()),
         load: load.clone(),
+        power: Arc::new(cb_bench::NullPower),
     };
     let journal = Arc::new(cb_bench::journal::Journal::new(cfg.journal_dir()));
     let rep = Reporter::start(Arc::new(cb_bench::fakes::NullSink), journal, Duration::from_millis(0), "run-real", "catch", Some("T"), json!({})).unwrap();

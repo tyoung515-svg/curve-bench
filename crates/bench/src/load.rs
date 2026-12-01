@@ -19,6 +19,8 @@ pub enum Kernel {
     Spin,
     /// Integer LCG lanes + exact float adds, every chunk verified (screen).
     Check,
+    /// AVX2/FMA-style vector loop, no checking (the `heavy` core probe): see [`HeavyState`].
+    Heavy,
 }
 
 #[derive(Clone, Debug)]
@@ -35,6 +37,11 @@ pub struct LoadSpec {
 impl LoadSpec {
     pub fn pinned(cpu: usize, on_ms: u32, period_ms: u32, kernel: Kernel) -> Self {
         LoadSpec { kernel, cpus: Some(vec![cpu]), threads: 1, on_ms, period_ms }
+    }
+    /// One thread per listed logical CPU, each pinned to its own CPU (e.g. both SMT siblings of a core). `cpus` must not be empty.
+    pub fn pinned_set(cpus: Vec<usize>, on_ms: u32, period_ms: u32, kernel: Kernel) -> Self {
+        let threads = cpus.len();
+        LoadSpec { kernel, cpus: Some(cpus), threads, on_ms, period_ms }
     }
     pub fn unpinned(threads: usize, on_ms: u32, period_ms: u32, kernel: Kernel) -> Self {
         LoadSpec { kernel, cpus: None, threads, on_ms, period_ms }
@@ -78,6 +85,200 @@ pub fn spin_chunk(x: &mut u64) {
         v ^= v << 17;
     }
     *x = std::hint::black_box(v);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The heavy kernel (the `heavy` core probe)
+//
+// A spin of xorshift draws 7-9 W per core on the owner's 9950X with both SMT threads loaded; Cinebench draws more (about 11-12 W) because it
+// keeps the vector units busy. The heavy kernel is a mix: four xorshift64 generators run on 256-bit integer lanes (16 bit-twiddling ops per
+// iteration), each generator's output is converted to floats, and eight independent f32x8 accumulators take a fused multiply-add of it, so
+// the FMA pipes are busy and the data keeps changing every iteration (a loop that converges to a fixed point toggles fewer bits and draws
+// less). Eight accumulators are more than the FMA latency x ports needs, so the pipes do not wait on a dependency.
+//
+// NOT MEASURED: how many watts this draws has not been checked on hardware (nobody runs a probe while this is built). The constants below
+// are where to turn it up or down; a heavy probe's own `power_w` per core says what it really drew.
+//
+// Choosing the code: AVX2 + FMA when the CPU has both (checked at run time with `is_x86_feature_detected!`, once), else a scalar loop with
+// the same integer part and the same shape of float part (a multiply and an add where the vector code has one fused op). The scalar
+// loop is a fallback so the probe still runs on any CPU: it draws far less, and the probe result says which code ran (`kernel`).
+
+/// Independent xorshift generators (each is 4 x u64 = one 256-bit register).
+pub const HEAVY_GENS: usize = 4;
+/// Independent f32x8 accumulators.
+pub const HEAVY_ACCS: usize = 8;
+/// Iterations of the vector loop between two checks of the stop flag. One iteration is 24 integer ops, 4 conversions and 8 fused
+/// multiply-adds; this many take well under a millisecond.
+pub const HEAVY_ITERS: u32 = 16_384;
+/// The accumulator update is `acc = acc * HEAVY_DECAY + float(random int32)`: with |decay| < 1 the values stay bounded (under 6 x 10^9) and
+/// never turn into denormals or infinities. The decay has a dense mantissa on purpose: a multiplier like 0.5 is a shift and toggles little.
+const HEAVY_DECAY: f32 = 0.618_034;
+
+/// State of one heavy-kernel thread.
+#[derive(Clone)]
+pub struct HeavyState {
+    /// Generators: `gen[g]` holds four u64 lanes.
+    gen: [[u64; 4]; HEAVY_GENS],
+    /// Accumulators: eight f32 lanes each.
+    acc: [[f32; 8]; HEAVY_ACCS],
+}
+
+impl HeavyState {
+    pub fn new(seed: u64) -> Self {
+        let mut gen = [[0u64; 4]; HEAVY_GENS];
+        let mut s = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(0xD1B5_4A32_D192_ED03) | 1;
+        for g in gen.iter_mut() {
+            for lane in g.iter_mut() {
+                // splitmix64: any nonzero start is fine for xorshift; the lanes just must differ
+                s = s.wrapping_add(0x9E37_79B9_7F4A_7C15);
+                let mut z = s;
+                z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+                z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+                *lane = (z ^ (z >> 31)) | 1;
+            }
+        }
+        let mut acc = [[0f32; 8]; HEAVY_ACCS];
+        for (a, row) in acc.iter_mut().enumerate() {
+            for (l, v) in row.iter_mut().enumerate() {
+                *v = 1.0 + (a * 8 + l) as f32 * 0.015625;
+            }
+        }
+        HeavyState { gen, acc }
+    }
+
+    /// Run `iters` iterations on the best code this CPU has.
+    pub fn run(&mut self, iters: u32) {
+        self.run_with(iters, heavy_simd_available());
+    }
+
+    /// Run `iters` iterations on the AVX2/FMA code (`simd`, only honoured when the CPU has it) or the scalar code.
+    pub fn run_with(&mut self, iters: u32, simd: bool) {
+        #[cfg(target_arch = "x86_64")]
+        {
+            if simd && heavy_simd_available() {
+                // SAFETY: the CPU reports AVX2 and FMA (checked just above, at run time).
+                unsafe { heavy_avx2(self, iters) };
+                return;
+            }
+        }
+        let _ = simd;
+        heavy_scalar(self, iters);
+    }
+
+    /// Sum of the accumulators: a cheap way for tests (and the optimiser) to see that the loop did something.
+    pub fn checksum(&self) -> f64 {
+        self.acc.iter().flatten().map(|v| *v as f64).sum()
+    }
+}
+
+/// Does this CPU run the vector kernel (AVX2 and FMA)? Checked once.
+pub fn heavy_simd_available() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    {
+        use std::sync::OnceLock;
+        static HAS: OnceLock<bool> = OnceLock::new();
+        *HAS.get_or_init(|| std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma"))
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        false
+    }
+}
+
+/// Which code the heavy kernel runs on this CPU, as `ProbeResult.kernel` says it: `"avx2+fma"` or `"scalar"`.
+pub fn heavy_kernel_name() -> &'static str {
+    if heavy_simd_available() {
+        "avx2+fma"
+    } else {
+        "scalar"
+    }
+}
+
+/// The scalar loop: the same integer generators and the same shape of float update, one lane at a time.
+#[inline(never)]
+fn heavy_scalar(st: &mut HeavyState, iters: u32) {
+    let mut gen = std::hint::black_box(st.gen);
+    let mut acc = std::hint::black_box(st.acc);
+    for _ in 0..iters {
+        for g in gen.iter_mut() {
+            for x in g.iter_mut() {
+                *x ^= *x << 13;
+                *x ^= *x >> 7;
+                *x ^= *x << 17;
+            }
+        }
+        for (a, row) in acc.iter_mut().enumerate() {
+            let g = &gen[a % HEAVY_GENS];
+            for (l, v) in row.iter_mut().enumerate() {
+                // the vector code converts the register's eight signed 32-bit halves: lane l is half (l & 1) of u64 lane (l >> 1)
+                let word = g[l >> 1];
+                let half = if l & 1 == 0 { word as u32 } else { (word >> 32) as u32 } as i32;
+                *v = *v * HEAVY_DECAY + half as f32;
+            }
+        }
+    }
+    st.gen = std::hint::black_box(gen);
+    st.acc = std::hint::black_box(acc);
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn heavy_avx2(st: &mut HeavyState, iters: u32) {
+    use std::arch::x86_64::*;
+    // 4 generators + 8 accumulators + the decay constant = 13 of the 16 vector registers
+    let mut g0 = _mm256_loadu_si256(st.gen[0].as_ptr() as *const __m256i);
+    let mut g1 = _mm256_loadu_si256(st.gen[1].as_ptr() as *const __m256i);
+    let mut g2 = _mm256_loadu_si256(st.gen[2].as_ptr() as *const __m256i);
+    let mut g3 = _mm256_loadu_si256(st.gen[3].as_ptr() as *const __m256i);
+    let mut a0 = _mm256_loadu_ps(st.acc[0].as_ptr());
+    let mut a1 = _mm256_loadu_ps(st.acc[1].as_ptr());
+    let mut a2 = _mm256_loadu_ps(st.acc[2].as_ptr());
+    let mut a3 = _mm256_loadu_ps(st.acc[3].as_ptr());
+    let mut a4 = _mm256_loadu_ps(st.acc[4].as_ptr());
+    let mut a5 = _mm256_loadu_ps(st.acc[5].as_ptr());
+    let mut a6 = _mm256_loadu_ps(st.acc[6].as_ptr());
+    let mut a7 = _mm256_loadu_ps(st.acc[7].as_ptr());
+    let decay = _mm256_set1_ps(HEAVY_DECAY);
+
+    // xorshift64 on four u64 lanes: x ^= x << 13; x ^= x >> 7; x ^= x << 17
+    macro_rules! xorshift {
+        ($x:ident) => {
+            $x = _mm256_xor_si256($x, _mm256_slli_epi64($x, 13));
+            $x = _mm256_xor_si256($x, _mm256_srli_epi64($x, 7));
+            $x = _mm256_xor_si256($x, _mm256_slli_epi64($x, 17));
+        };
+    }
+    for _ in 0..iters {
+        xorshift!(g0);
+        xorshift!(g1);
+        xorshift!(g2);
+        xorshift!(g3);
+        let f0 = _mm256_cvtepi32_ps(g0);
+        let f1 = _mm256_cvtepi32_ps(g1);
+        let f2 = _mm256_cvtepi32_ps(g2);
+        let f3 = _mm256_cvtepi32_ps(g3);
+        a0 = _mm256_fmadd_ps(a0, decay, f0);
+        a1 = _mm256_fmadd_ps(a1, decay, f1);
+        a2 = _mm256_fmadd_ps(a2, decay, f2);
+        a3 = _mm256_fmadd_ps(a3, decay, f3);
+        a4 = _mm256_fmadd_ps(a4, decay, f0);
+        a5 = _mm256_fmadd_ps(a5, decay, f1);
+        a6 = _mm256_fmadd_ps(a6, decay, f2);
+        a7 = _mm256_fmadd_ps(a7, decay, f3);
+    }
+
+    _mm256_storeu_si256(st.gen[0].as_mut_ptr() as *mut __m256i, g0);
+    _mm256_storeu_si256(st.gen[1].as_mut_ptr() as *mut __m256i, g1);
+    _mm256_storeu_si256(st.gen[2].as_mut_ptr() as *mut __m256i, g2);
+    _mm256_storeu_si256(st.gen[3].as_mut_ptr() as *mut __m256i, g3);
+    _mm256_storeu_ps(st.acc[0].as_mut_ptr(), a0);
+    _mm256_storeu_ps(st.acc[1].as_mut_ptr(), a1);
+    _mm256_storeu_ps(st.acc[2].as_mut_ptr(), a2);
+    _mm256_storeu_ps(st.acc[3].as_mut_ptr(), a3);
+    _mm256_storeu_ps(st.acc[4].as_mut_ptr(), a4);
+    _mm256_storeu_ps(st.acc[5].as_mut_ptr(), a5);
+    _mm256_storeu_ps(st.acc[6].as_mut_ptr(), a6);
+    _mm256_storeu_ps(st.acc[7].as_mut_ptr(), a7);
 }
 
 pub const LANES: usize = 8;
@@ -283,9 +484,17 @@ fn worker(spec: LoadSpec, cpu: Option<usize>, idx: usize, stop: Arc<AtomicBool>,
     drop(ack);
     let mut spin_x: u64 = 88172645463325252u64.wrapping_add(idx as u64);
     let mut check = CheckState::new(idx as u64 + 1);
+    let mut heavy = (spec.kernel == Kernel::Heavy).then(|| HeavyState::new(idx as u64 + 1));
+    let simd = heavy_simd_available();
     let mut one_chunk = |counters: &Counters| match spec.kernel {
         Kernel::Spin => {
             spin_chunk(&mut spin_x);
+            counters.chunks.fetch_add(1, Ordering::Relaxed);
+        }
+        Kernel::Heavy => {
+            if let Some(h) = heavy.as_mut() {
+                h.run_with(HEAVY_ITERS, simd);
+            }
             counters.chunks.fetch_add(1, Ordering::Relaxed);
         }
         Kernel::Check => {
@@ -316,6 +525,9 @@ fn worker(spec: LoadSpec, cpu: Option<usize>, idx: usize, stop: Arc<AtomicBool>,
         }
     }
     std::hint::black_box(spin_x);
+    if let Some(h) = heavy {
+        std::hint::black_box(h.checksum());
+    }
 }
 
 impl LoadDriver for ThreadLoad {
@@ -424,6 +636,60 @@ mod tests {
     }
 
     #[test]
+    fn the_heavy_kernel_changes_its_state_and_stays_finite_and_bounded() {
+        // a few thousand iterations of the real kernel: microseconds of work on one thread
+        for simd in [false, true] {
+            let mut h = HeavyState::new(3);
+            let before = h.checksum();
+            for _ in 0..4 {
+                h.run_with(2000, simd);
+            }
+            let after = h.checksum();
+            assert!(after.is_finite() && after != before, "simd={simd}: {before} -> {after}");
+            for v in h.acc.iter().flatten() {
+                assert!(v.is_finite() && v.abs() < 6.0e9 && (*v == 0.0 || v.is_normal()), "simd={simd}: {v}");
+            }
+            // the generators never fall into the all-zero state of xorshift
+            assert!(h.gen.iter().flatten().all(|x| *x != 0));
+        }
+    }
+
+    #[test]
+    fn the_scalar_fallback_and_the_vector_code_agree() {
+        // same integer part, bit for bit; the float part differs only by the fused multiply-add's single rounding
+        if !heavy_simd_available() {
+            eprintln!("no AVX2/FMA here: the vector code is not compared");
+            return;
+        }
+        let (mut a, mut b) = (HeavyState::new(11), HeavyState::new(11));
+        a.run_with(5000, false);
+        b.run_with(5000, true);
+        assert_eq!(a.gen, b.gen, "the integer generators are exact in both");
+        let scale = a.acc.iter().flatten().fold(0f32, |m, v| m.max(v.abs()));
+        let worst = a.acc.iter().flatten().zip(b.acc.iter().flatten()).fold(0f32, |m, (x, y)| m.max((x - y).abs()));
+        assert!(scale > 1.0e6 && worst / scale < 1.0e-5, "worst difference {worst} of scale {scale}");
+    }
+
+    #[test]
+    fn the_scalar_loop_is_deterministic_and_the_seed_matters() {
+        let run = |seed: u64| {
+            let mut h = HeavyState::new(seed);
+            h.run_with(300, false);
+            h.checksum()
+        };
+        assert_eq!(run(5), run(5));
+        assert_ne!(run(5), run(6));
+    }
+
+    #[test]
+    fn the_kernel_name_follows_the_cpu() {
+        assert_eq!(heavy_kernel_name(), if heavy_simd_available() { "avx2+fma" } else { "scalar" });
+        // asking for the vector code on a CPU without it falls back instead of crashing: run_with(…, true) is always safe
+        let mut h = HeavyState::new(1);
+        h.run_with(10, true);
+    }
+
+    #[test]
     fn real_kernels_one_thread_under_a_second() {
         // SAFETY RULE for this crate's tests: at most 1 load thread, at most 1 second in total.
         let cpu = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).saturating_sub(1);
@@ -438,5 +704,11 @@ mod tests {
         std::thread::sleep(Duration::from_millis(250));
         let st = l.stop();
         assert!(st.chunks > 0, "bursty spin ran");
+
+        // the heavy kernel through the thread driver: one thread, bursty (a quarter of the time), a quarter of a second
+        l.start(&LoadSpec::pinned(cpu, 25, 100, Kernel::Heavy)).unwrap();
+        std::thread::sleep(Duration::from_millis(250));
+        let st = l.stop();
+        assert!(st.chunks > 0, "heavy kernel ran");
     }
 }

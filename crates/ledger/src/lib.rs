@@ -286,6 +286,47 @@ impl Ledger {
         out.sort_by_key(|(t, _)| *t);
         Ok(out)
     }
+
+    /// When each memory boot (`M0`, `M1`...) took effect, oldest first. Kept apart from [`Ledger::profile_timeline`] so a
+    /// memory boot never becomes the CPU profile that runs and events are tagged with.
+    pub fn memory_timeline(&self) -> Result<Vec<(DateTime<Utc>, String)>> {
+        let rows = self.query(&Query {
+            kind: Some("profile".into()),
+            oldest_first: true,
+            ..Default::default()
+        })?;
+        let mut out: Vec<(DateTime<Utc>, String)> =
+            rows.iter().filter_map(memory_effective).collect();
+        out.sort_by_key(|(t, _)| *t);
+        Ok(out)
+    }
+
+    /// Append a correction that retags run `target` to profile `to` (see [`retag_row`]). The run row itself is untouched.
+    /// Returns the correction's id.
+    pub fn retag_run(&mut self, target: &str, to: &str, reason: &str, ts: &str) -> Result<String> {
+        let row = self
+            .get(target)?
+            .ok_or_else(|| Error::Invalid(format!("no row {target:?}")))?;
+        let c = retag_row(&row, to, reason, ts)?;
+        self.append(c)
+    }
+
+    /// The profile each run is tagged with once corrections are applied: the latest retag of a run wins (by ts, then by
+    /// insertion order). Runs without a correction keep their own tag. `(run id -> profile)` for runs that were retagged.
+    pub fn retags(&self) -> Result<std::collections::BTreeMap<String, String>> {
+        let rows = self.query(&Query {
+            kind: Some("event".into()),
+            oldest_first: true,
+            ..Default::default()
+        })?;
+        let mut out = std::collections::BTreeMap::new();
+        for r in rows.iter().filter(|r| is_retag(r)) {
+            if let (Some(t), Some(to)) = (r.data.get("target").and_then(|v| v.as_str()), r.data.get("to").and_then(|v| v.as_str())) {
+                out.insert(t.to_string(), to.to_string());
+            }
+        }
+        Ok(out)
+    }
 }
 
 /// A contract Event as a ledger row: `kind: "event"`, `data` = the event as it goes over the wire.
@@ -299,19 +340,92 @@ pub fn row_from_event(e: &cb_types::Event) -> LedgerRow {
     }
 }
 
-/// `(effective since, profile name)` for a profile row, or `None` for a draft that was never entered.
+/// Profile statuses that mean "written down but never entered in BIOS": such a row is not in effect.
+pub const NOT_IN_EFFECT: [&str; 2] = ["draft", "planned"];
+
+/// Whether a row belongs to the memory domain (`data.domain == "memory"`): memory boots `M0`, `M1`... and their notes,
+/// memory test runs. They are kept off the CPU profile timeline and get their own [`Ledger::memory_timeline`].
+pub fn is_memory(row: &LedgerRow) -> bool {
+    row.data.get("domain").and_then(|d| d.as_str()) == Some("memory")
+}
+
+/// The name a profile row stands for: `profile`, else `data.name`, else the row id (`C12-r2` is a revision of `C12`).
+pub fn profile_name(row: &LedgerRow) -> String {
+    row.profile
+        .clone()
+        .filter(|p| !p.trim().is_empty())
+        .or_else(|| row.data.get("name").and_then(|n| n.as_str()).map(str::to_string).filter(|n| !n.trim().is_empty()))
+        .unwrap_or_else(|| row.id.clone())
+}
+
+fn effective_at(row: &LedgerRow) -> Option<DateTime<Utc>> {
+    let pick =
+        |v: Option<&serde_json::Value>| v.and_then(|s| s.as_str()).and_then(|s| parse_ts(s).ok());
+    pick(row.data.get("public").and_then(|p| p.get("when_ts")))
+        .or_else(|| pick(row.data.get("enteredAt")))
+        .or_else(|| parse_ts(&row.ts).ok())
+}
+
+fn not_in_effect(row: &LedgerRow) -> bool {
+    row.data.get("status").and_then(|s| s.as_str()).is_some_and(|s| NOT_IN_EFFECT.contains(&s))
+}
+
+/// `(effective since, profile name)` for a CPU profile row, or `None` for a row that is not on the CPU timeline: a draft
+/// or planned profile (never entered), or a memory boot (`data.domain == "memory"`, see [`memory_effective`]).
 /// Precedence: the boot time the profile took effect (`public.when_ts`, verified against the Kernel-General 12
 /// boot records), then `enteredAt`, then the row's own `ts`.
 pub fn profile_effective(row: &LedgerRow) -> Option<(DateTime<Utc>, String)> {
-    if row.kind != "profile" || row.data.get("status").and_then(|s| s.as_str()) == Some("draft") {
+    if row.kind != "profile" || not_in_effect(row) || is_memory(row) {
         return None;
     }
-    let pick =
-        |v: Option<&serde_json::Value>| v.and_then(|s| s.as_str()).and_then(|s| parse_ts(s).ok());
-    let t = pick(row.data.get("public").and_then(|p| p.get("when_ts")))
-        .or_else(|| pick(row.data.get("enteredAt")))
-        .or_else(|| parse_ts(&row.ts).ok())?;
-    Some((t, row.profile.clone().unwrap_or_else(|| row.id.clone())))
+    Some((effective_at(row)?, profile_name(row)))
+}
+
+/// `(effective since, boot name)` for a memory boot row (`kind: "profile"`, `data.domain: "memory"`), same time precedence
+/// as [`profile_effective`]; `None` for anything else, or a memory row marked draft/planned.
+pub fn memory_effective(row: &LedgerRow) -> Option<(DateTime<Utc>, String)> {
+    if row.kind != "profile" || !is_memory(row) || not_in_effect(row) {
+        return None;
+    }
+    Some((effective_at(row)?, profile_name(row)))
+}
+
+/// The newest entry of a timeline in effect at `t` (the last one that took effect at or before it).
+pub fn in_effect_at(timeline: &[(DateTime<Utc>, String)], t: DateTime<Utc>) -> Option<String> {
+    timeline.iter().filter(|(at, _)| *at <= t).max_by_key(|(at, _)| *at).map(|(_, n)| n.clone())
+}
+
+/// A correction that retags a run's profile, appended as its own `event` row (the ledger never updates a row).
+/// `data`: `{correction: "retag", target, from, to, reason}`; `profile` = the corrected name.
+pub fn retag_row(target: &LedgerRow, to: &str, reason: &str, ts: &str) -> Result<LedgerRow> {
+    if target.kind != "run" {
+        return Err(Error::Invalid(format!("{} is a {} row; only runs are retagged", target.id, target.kind)));
+    }
+    let to = to.trim();
+    if to.is_empty() {
+        return Err(Error::Invalid("the new profile name is empty".into()));
+    }
+    if reason.trim().is_empty() {
+        return Err(Error::Invalid("a retag needs a reason".into()));
+    }
+    Ok(LedgerRow {
+        id: String::new(),
+        kind: "event".into(),
+        ts: ts.to_string(),
+        profile: Some(to.to_string()),
+        data: serde_json::json!({
+            "correction": "retag",
+            "target": target.id,
+            "from": target.profile,
+            "to": to,
+            "reason": reason.trim(),
+        }),
+    })
+}
+
+/// Whether an event row is a retag correction (see [`retag_row`]).
+pub fn is_retag(row: &LedgerRow) -> bool {
+    row.kind == "event" && row.data.get("correction").and_then(|c| c.as_str()) == Some("retag")
 }
 
 fn migrate(conn: &mut Connection) -> Result<()> {
@@ -631,4 +745,83 @@ mod tests {
             "{p:?}"
         );
     }
+    fn prof(id: &str, ts: &str, profile: Option<&str>, data: serde_json::Value) -> LedgerRow {
+        LedgerRow { id: id.into(), kind: "profile".into(), ts: ts.into(), profile: profile.map(String::from), data }
+    }
+
+    /// The shapes seen in the owner's ledger on 2026-12-01: a planned C11, revisions `C12-entered` / `C12-r2` of C12,
+    /// and the memory boot M0 imported as a profile row with `domain: "memory"`.
+    fn owner_like() -> Ledger {
+        let mut l = Ledger::open_in_memory().unwrap();
+        for r in [
+            prof("C9", "2026-11-30T20:00:00+07:00", None, json!({"status": "entered", "public": {"when_ts": "2026-11-30T20:13:00+07:00"}})),
+            prof("M0", "2026-11-30T13:00:00+07:00", None, json!({"domain": "memory", "rate": 5600, "public": {"when_ts": "2026-11-30T13:42:00+07:00"}})),
+            prof("C10", "2026-12-01T10:00:00+07:00", None, json!({"status": "testing"})),
+            prof("C11", "2026-12-01T15:00:00+07:00", None, json!({"status": "planned"})),
+            prof("C12-entered", "2026-12-01T17:00:00+07:00", Some("C12"), json!({"status": "testing"})),
+            prof("C12-r2", "2026-12-01T18:30:00+07:00", Some("C12"), json!({"status": "draft"})),
+            prof("C14", "2026-12-01T19:40:00+07:00", None, json!({"status": "testing", "enteredAt": "2026-12-01T19:50:12+07:00"})),
+            prof("M1", "2026-12-02T09:00:00+07:00", None, json!({"domain": "memory", "rate": 5600})),
+        ] {
+            l.append(r).unwrap();
+        }
+        l
+    }
+
+    #[test]
+    fn planned_drafts_and_memory_boots_are_not_on_the_cpu_timeline() {
+        let l = owner_like();
+        let names: Vec<String> = l.profile_timeline().unwrap().into_iter().map(|(_, n)| n).collect();
+        assert_eq!(names, ["C9", "C10", "C12", "C14"]);
+        let mem: Vec<String> = l.memory_timeline().unwrap().into_iter().map(|(_, n)| n).collect();
+        assert_eq!(mem, ["M0", "M1"]);
+        // C14 took effect when it was entered, not when it was written
+        let tl = l.profile_timeline().unwrap();
+        assert_eq!(tl.last().unwrap().0, parse_ts("2026-12-01T19:50:12+07:00").unwrap());
+    }
+
+    #[test]
+    fn a_run_between_planned_c11_and_c12_is_c10() {
+        let l = owner_like();
+        let tl = l.profile_timeline().unwrap();
+        // the 15:49 and 15:55 probes of 2026-12-01 were tagged C11 by the old rule
+        assert_eq!(in_effect_at(&tl, parse_ts("2026-12-01T15:49:30+07:00").unwrap()).as_deref(), Some("C10"));
+        assert_eq!(in_effect_at(&tl, parse_ts("2026-12-01T18:45:00+07:00").unwrap()).as_deref(), Some("C12"));
+        // an unclean shutdown on 2026-11-30 at 14:00 belongs to the CPU profile before C9 (none here), never to M0
+        assert_eq!(in_effect_at(&tl, parse_ts("2026-11-30T14:00:00+07:00").unwrap()), None);
+        let mt = l.memory_timeline().unwrap();
+        assert_eq!(in_effect_at(&mt, parse_ts("2026-11-30T14:00:00+07:00").unwrap()).as_deref(), Some("M0"));
+    }
+
+    #[test]    fn profile_name_prefers_the_profile_field_then_the_name() {
+        assert_eq!(profile_name(&prof("C12-r2", "2026-12-01T18:30:00+07:00", Some("C12"), json!({}))), "C12");
+        assert_eq!(profile_name(&prof("x1", "2026-12-01T18:30:00+07:00", None, json!({"name": "C13"}))), "C13");
+        assert_eq!(profile_name(&prof("C9", "2026-12-01T18:30:00+07:00", Some(" "), json!({}))), "C9");
+    }
+
+    #[test]
+    fn retag_is_an_appended_correction_and_the_run_is_untouched() {
+        let mut l = owner_like();
+        let mut run = row("run-run-20261201-154930-1", "run", "2026-12-01T15:52:00+07:00", Some("C11"));
+        run.data = json!({"test": "probe", "result": "pass"});
+        l.append(run.clone()).unwrap();
+        let before = l.count(None).unwrap();
+        let id = l.retag_run(&run.id, "C10", "C11 was planned, never entered", "2026-12-02T08:00:00+07:00").unwrap();
+        assert_eq!(l.count(None).unwrap(), before + 1);
+        assert_eq!(serde_json::to_value(l.get(&run.id).unwrap().unwrap()).unwrap(), serde_json::to_value(&run).unwrap());
+        let c = l.get(&id).unwrap().unwrap();
+        assert!(is_retag(&c));
+        assert_eq!((c.kind.as_str(), c.profile.as_deref()), ("event", Some("C10")));
+        assert_eq!(c.data["from"], "C11");
+        assert_eq!(c.data["target"], run.id);
+        // a later correction wins
+        l.retag_run(&run.id, "C10b", "second look", "2026-12-02T09:00:00+07:00").unwrap();
+        assert_eq!(l.retags().unwrap().get(&run.id).map(String::as_str), Some("C10b"));
+        // refused: unknown row, a non-run row, empty name or reason
+        assert!(l.retag_run("nope", "C10", "r", "2026-12-02T09:00:00+07:00").is_err());
+        assert!(l.retag_run("C10", "C9", "r", "2026-12-02T09:00:00+07:00").is_err());
+        assert!(l.retag_run(&run.id, " ", "r", "2026-12-02T09:00:00+07:00").is_err());
+        assert!(l.retag_run(&run.id, "C10", " ", "2026-12-02T09:00:00+07:00").is_err());
+    }
 }
+

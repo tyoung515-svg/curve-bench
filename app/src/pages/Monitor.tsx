@@ -1,7 +1,8 @@
-import { useEffect, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type DragEvent, type MouseEvent, type ReactNode } from "react";
 import { shortTime } from "../lib/format";
 import {
   DEFAULT_LAYOUT,
+  DETAIL_IDS,
   refreshStats,
   resetStats,
   setLayout,
@@ -10,10 +11,13 @@ import {
   SPAN_STEPS,
   TILE_TITLES,
   useStore,
+  type DetailId,
   type Layout,
 } from "../lib/store";
+import { DetailHost } from "./details";
 import { FanPanel } from "./FanPanel";
-import { BoardTile, CcdTile, CoresTile, CoreViewSwitch, CpuTile, DrivesTile, ErrorsTile, GpuTile, MemTile, TuneStatusTile, VoltTile } from "./tiles";
+import { HeadroomTile } from "./Headroom";
+import { BoardTile, CcdTile, CoresTile, CoreViewSwitch, CpuName, CpuTile, DrivesTile, ErrorsTile, GpuTile, MemTile, TuneStatusTile, VoltTile } from "./tiles";
 
 function move(l: Layout, id: string, d: number): Layout {
   const o = l.order.slice();
@@ -52,7 +56,17 @@ interface TileProps {
 function Tile({ id, editing, drag, over, setDrag, setOver, children }: TileProps) {
   const span = useStore((s) => s.prefs.layout.spans[id]);
   const fansOpen = useStore((s) => s.ui.fans);
+  const ix = useStore((s) => s.ix);
   const title = TILE_TITLES[id];
+  const detail = (DETAIL_IDS as readonly string[]).includes(id) ? (id as DetailId) : null;
+  const openable = detail !== null && !editing;
+  // A click anywhere on the tile opens its graphs, except on the tile's own buttons and links.
+  const onOpen = (e: MouseEvent) => {
+    if (!openable) return;
+    if ((e.target as HTMLElement).closest("button, a, input, select, summary")) return;
+    if (window.getSelection()?.toString()) return;
+    setUi({ detail });
+  };
   const onDragStart = (e: DragEvent) => {
     if (!editing) return;
     setDrag(id);
@@ -76,6 +90,8 @@ function Tile({ id, editing, drag, over, setDrag, setOver, children }: TileProps
       aria-label={title}
       data-drop={over === id && drag !== id ? "true" : "false"}
       data-dragging={drag === id ? "true" : "false"}
+      data-openable={openable ? "true" : "false"}
+      onClick={onOpen}
       draggable={editing}
       onDragStart={onDragStart}
       onDragOver={onDragOver}
@@ -94,7 +110,13 @@ function Tile({ id, editing, drag, over, setDrag, setOver, children }: TileProps
           </svg>
         )}
         <h2>{title}</h2>
+        {id === "cpu" && <CpuName ix={ix} />}
         <div className="spacer" style={{ flexBasis: 8 }} />
+        {openable && (
+          <button type="button" className="cb-btn cb-mini" aria-haspopup="dialog" aria-label={`Open graphs for ${title}`} title="Graphs over the last 10 minutes" onClick={() => setUi({ detail })}>
+            Graphs
+          </button>
+        )}
         {id === "cores" && <CoreViewSwitch />}
         {id === "board" && (
           <button type="button" className="cb-btn cb-mini" aria-expanded={fansOpen} onClick={() => setUi({ fans: !fansOpen })}>
@@ -127,6 +149,9 @@ export function Monitor() {
   const [drag, setDrag] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
 
+  // A panel left open must not come back the next time the page is opened.
+  useEffect(() => () => setUi({ detail: null }), []);
+
   useEffect(() => {
     if (!showStats) return;
     void refreshStats();
@@ -145,6 +170,7 @@ export function Monitor() {
       case "errors": return <ErrorsTile />;
       case "cores": return <CoresTile ix={ix} />;
       case "mem": return <MemTile ix={ix} />;
+      case "headroom": return <HeadroomTile />;
       case "gpu": return <GpuTile ix={ix} />;
       case "board": return <BoardTile ix={ix} />;
       case "drives": return <DrivesTile ix={ix} />;
@@ -156,6 +182,7 @@ export function Monitor() {
   return (
     <>
       {fans && <FanPanel />}
+      <DetailHost />
       <div className="mon-h">
         <h1>Monitor</h1>
         <span className="note-3">

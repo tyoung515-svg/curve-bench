@@ -204,8 +204,14 @@ pub struct CbBench {
 }
 
 impl CbBench {
-    /// Build the runner and install the shipped recipes (unapproved: nothing runs until the owner approves it).
+    /// Build the runner and install the shipped recipes (unapproved: nothing runs until the owner approves it). No power control:
+    /// an overnight soak then runs without a keep-awake request and says so (stand-in and test runners use this).
     pub fn new(cfg: BenchConfig, events: Arc<dyn EventSource>, spawner: Arc<dyn Spawner>, load: Arc<dyn LoadDriver>) -> CbBench {
+        CbBench::new_with_power(cfg, events, spawner, load, Arc::new(cb_bench::NullPower))
+    }
+
+    /// [`CbBench::new`] with the power control the overnight soaks use (keep-awake, power-plan facts).
+    pub fn new_with_power(cfg: BenchConfig, events: Arc<dyn EventSource>, spawner: Arc<dyn Spawner>, load: Arc<dyn LoadDriver>, power: Arc<dyn cb_bench::Power>) -> CbBench {
         let sensors = Arc::new(SensorBridge::default());
         let health = Arc::new(EventHealth::default());
         let progress = Arc::new(ProgressBridge::new(health.clone()));
@@ -217,7 +223,7 @@ impl CbBench {
             load,
             sink: progress.clone(),
         };
-        let runner = cb_bench::BenchRunner::new(cfg, backends);
+        let runner = cb_bench::BenchRunner::new(cfg, backends).with_power(power);
         match runner.install_shipped_recipes() {
             Ok(list) => {
                 for s in list {
@@ -240,7 +246,7 @@ impl CbBench {
             cfg.max_load_threads,
             cfg.recipes_dir().display()
         );
-        CbBench::new(cfg, events, spawner, load)
+        CbBench::new_with_power(cfg, events, spawner, load, cb_bench::power::system_power())
     }
 
     pub fn runner(&self) -> &cb_bench::BenchRunner {
@@ -281,6 +287,8 @@ impl BenchRunner for CbBench {
         let profile = req.profile.as_deref();
         let builtin = cb_bench::plan::BUILTIN_IDS.contains(&req.test.as_str());
         match &req.recipe {
+            // the heavy soak: a built-in test that launches the recipe benchd verified, again and again
+            Some(r) if req.test == "soak_heavy" => self.runner.run_soak_heavy(r.clone(), &req.params, profile).map_err(map_err),
             Some(r) => {
                 if builtin || r.id != req.test {
                     return Err(BackendError::new(BackendErrorKind::Invalid, format!("recipe {} was handed over for test {}", r.id, req.test)));
@@ -295,6 +303,8 @@ impl BenchRunner for CbBench {
                 }
                 self.runner.run_recipe(r.clone(), profile).map_err(map_err)
             }
+            // `soak_heavy` without the recipe benchd verified has nothing verified to launch
+            None if req.test == "soak_heavy" => Err(BackendError::new(BackendErrorKind::Invalid, "soak_heavy is started with the recipe benchd verified; none was handed over")),
             None if builtin => self.runner.run(&req.test, &req.params, profile).map_err(map_err),
             // benchd hands over the recipe it verified; without it there is nothing verified to launch.
             None => Err(BackendError::not_found(format!("no built-in test {} and no verified recipe was handed over", req.test))),
@@ -311,6 +321,10 @@ impl BenchRunner for CbBench {
 
     fn set_sensor_source(&self, feed: SensorFeed) {
         self.sensors.set(feed);
+    }
+
+    fn set_cpu_ccds(&self, ccds: u32) {
+        self.runner.config().set_ccds(ccds);
     }
 
     fn recover_interrupted(&self) -> Vec<RecoveredRun> {

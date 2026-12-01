@@ -37,6 +37,12 @@ export interface Reading {
   unit: string;
   value: number;
   core?: number;
+  /** 0.2: the hardware's own name (cpu, gpu, drive and disk readings the source can name). */
+  device?: string;
+  /** 0.2: true only on readings of an integrated GPU; absent otherwise. */
+  integrated?: boolean;
+  /** 0.2 fix: where the number came from, on cpu.core.<n>.eff_clock, cpu.core.<n>.vid and cpu.vid: "hwinfo" (HWiNFO shared memory) | "lhm" (LibreHardwareMonitor). */
+  source?: "lhm" | "hwinfo" | string;
 }
 
 export interface Snapshot {
@@ -137,8 +143,10 @@ export interface TestDef {
   name: string;
   /** "builtin" | "recipe" */
   kind: string;
-  /** param name -> { type, default, min?, max? } */
-  params: Record<string, { type: string; default?: unknown; min?: number; max?: number }>;
+  /** 0.2: which part of the Bench page it belongs to: "quick" | "soak" | "memory". Absent (an older helper) = quick. */
+  group?: "quick" | "soak" | "memory" | string;
+  /** param name -> { type, default, min?, max? }. Soak params add type "time" (format "HH:MM", optional) and "recipe" (the id of an approved recipe). */
+  params: Record<string, { type: string; default?: unknown; min?: number; max?: number; format?: string; optional?: boolean; /** type "choice": the allowed values (the probe's `load`). */ options?: string[] }>;
   destructive: boolean;
 }
 
@@ -174,9 +182,123 @@ export interface LedgerRow {
   data: Record<string, unknown>;
 }
 
+/** One core's means over the counted samples of the core probe (0.2). A missing sensor is omitted, never 0. */
+export interface ProbeCore {
+  core: number;
+  samples: number;
+  eff_mhz?: number;
+  clock_mhz?: number;
+  usage_pct?: number;
+  /** Mean usage of the core's LESS busy thread (the probe loads both SMT siblings, so this is about 100). Absent in probes taken before the fix. */
+  usage_min_pct?: number;
+  vid_v?: number;
+  power_w?: number;
+  tctl_c?: number;
+  ccd_temp_c?: number;
+  vcore_v?: number;
+}
+
+/** `data.probe` of a ledger run row, and `RunProgress.result` of a passed probe (0.2). */
+export interface ProbeResult {
+  secs_per_core: number;
+  load: string;
+  profile?: string | null;
+  /** "spin" | "heavy" | "low": what ran on the cores. Absent in a probe taken before the options existed (a spin). Probes are only compared like with like. */
+  load_kind?: string;
+  /** Heavy load only: the code that ran, "avx2+fma" | "scalar". */
+  kernel?: string;
+  /** Low load only: the power plan's maximum processor state (percent) the cores ran under. */
+  max_cpu_state_pct?: number;
+  cores: ProbeCore[];
+}
+
+/** `RunProgress.result.live` while an overnight soak runs (0.2). */
+export interface SoakLive {
+  kind: string;
+  /** 1-based cycle (for soak_heavy: the iteration of the recipe). */
+  cycle: number;
+  /** "catch" | "idle-transition" | "idle" | "heavy" */
+  phase: string;
+  detail: string;
+  elapsed_s: number;
+  remaining_s: number;
+  ends_at: Ts;
+  cycles_done: number;
+  whea: number;
+}
+
+/** `data.summary` of a soak's ledger run row, and `RunProgress.result.soak` (0.2). */
+export interface SoakSummary {
+  kind: string;
+  /** "finished" | "stopped" | "aborted" | "interrupted" */
+  outcome: string;
+  planned_hours: number;
+  ran_hours: number;
+  cycles: number;
+  cycles_complete: number;
+  whea: { total: number; by_core: Record<string, number> };
+  unclean_shutdowns: number;
+  tctl_peak_c?: number;
+  ccd_peak_c: Record<string, number>;
+  dimm_peak_c: Record<string, number>;
+  /** "held" | "not_held: <why>" | "not_available: <why>" */
+  keep_awake: string;
+  power?: { plan?: string; ac_sleep_min?: number; idle_min?: number; idle_source?: string; may_sleep: boolean; note?: string };
+  iterations?: { n: number; outcome: string; seconds: number; reason?: string }[];
+  interrupted?: boolean;
+  text: string;
+}
+
 export interface BenchTests {
   builtin: TestDef[];
   recipes: Recipe[];
+}
+
+/** Status lamps (0.2). `off` = not running or not applicable, never a fault by itself. */
+export type ComponentState = "ok" | "warn" | "fail" | "off";
+/** The component ids, in display order. `helper` is the app's own; benchd never sends it. */
+export const STATUS_IDS = ["helper", "bridge", "driver", "hwinfo", "events", "bios", "smu"] as const;
+export type StatusId = (typeof STATUS_IDS)[number];
+
+export interface StatusComponent {
+  id: string;
+  label: string;
+  state: ComponentState;
+  detail: string;
+  /** When `state` last changed (RFC 3339); absent when unknown. */
+  since?: Ts;
+  /** The app works without it: absence is `off`, never `warn` or `fail`. */
+  optional: boolean;
+}
+
+/** `status.get` result and `status.update` params. */
+export interface StatusResult {
+  components: StatusComponent[];
+}
+
+/** `gpu.memory` (0.2): what Windows' GPU counters say, per adapter and per process. */
+export interface GpuMemProcess {
+  pid: number;
+  /** Executable file name; absent when the process was gone from the process list. */
+  name?: string;
+  /** Dedicated memory this process holds on the adapter, bytes. */
+  dedicated: number;
+}
+export interface GpuMemAdapter {
+  /** `i` of the `gpu.<i>.*` sensors this adapter is, or null when it could not be matched. */
+  gpu: number | null;
+  luid: string;
+  name?: string;
+  dedicated_total?: number;
+  /** What Windows says the applications hold on this adapter (not the driver's total - free). */
+  dedicated_used?: number;
+  processes: GpuMemProcess[];
+  process_count: number;
+}
+export interface GpuMemory {
+  ts: Ts;
+  adapters: GpuMemAdapter[];
+  note: string;
 }
 
 // ---- app-local (Tauri side) ----

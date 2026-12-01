@@ -1,0 +1,52 @@
+/* The Overnight soaks group of the Bench page. Kept apart from styles.css on purpose. */
+
+/* three soak cards side by side where there is room, each wide enough for its form */
+.cards.soak-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); align-items: start; }
+.soak-card { gap: 12px; }
+
+.soak-form { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line-3); border-radius: 10px; padding: 10px 12px; background: var(--bg-bar); }
+.soak-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 36px; }
+.soak-label { color: var(--text-2); font-size: 13px; flex: 1 1 170px; }
+
+.soak-in {
+  min-height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--btn-border); background: var(--panel-2); color: var(--text);
+  font: inherit; color-scheme: dark;
+}
+.soak-in:hover { border-color: var(--btn-border-hover); }
+.soak-in:focus-visible { outline: 2px solid var(--blue-2); outline-offset: 2px; }
+.soak-in:disabled { opacity: 0.55; cursor: not-allowed; }
+.soak-time { width: 84px; font-family: var(--mono); text-align: center; }
+.soak-num { width: 78px; font-family: var(--mono); text-align: right; }
+select.soak-in { min-width: 170px; max-width: 100%; flex: 1 1 170px; }
+
+.seg { display: inline-flex; border: 1px solid var(--btn-border); border-radius: 8px; overflow: hidden; }
+.seg button { cursor: pointer; border: 0; background: var(--panel-2); color: var(--text-2); min-height: 34px; padding: 0 12px; }
+.seg button + button { border-left: 1px solid var(--btn-border); }
+.seg button.on { background: var(--seg-on); color: var(--white); }
+.seg button:focus-visible { outline: 2px solid var(--blue-2); outline-offset: -2px; }
+
+.soak-end { font-size: 13px; color: var(--text-2); }
+.soak-end strong { color: var(--text); font-weight: 600; }
+.soak-bad { color: var(--amber-text); }
+
+.soak-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); cursor: pointer; }
+.soak-check input { width: 16px; height: 16px; accent-color: var(--blue); }
+
+.soak-live { display: flex; flex-direction: column; gap: 10px; }
+.soak-stats { display: grid; grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin: 0; }
+.soak-stats > div { background: var(--bg-bar); border: 1px solid var(--line-3); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+.soak-stats dt { font-size: 11px; color: var(--text-3); }
+.soak-stats dd { margin: 2px 0 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+
+.soak-last { border-top: 1px solid var(--line-3); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.soak-last-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.soak-lines { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 3px; color: var(--text-2); }
+.soak-lines li:first-child { color: var(--text); }
+.soak-froze { color: var(--red-text); }
+
+.soak-memory { gap: 6px; }
+.soak-memory p { color: var(--text-2); }
+
+@media (max-width: 560px) {
+  .soak-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

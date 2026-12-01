@@ -261,14 +261,14 @@ mod tests {
 
     fn snap(vcore: f64, tctl: f64, eff: [f64; 2], vid: [f64; 2]) -> Snapshot {
         let mut readings = vec![
-            Reading { id: "cpu.vcore".into(), label: "".into(), group: "".into(), unit: "V".into(), value: vcore, core: None },
-            Reading { id: "cpu.tctl".into(), label: "".into(), group: "".into(), unit: "C".into(), value: tctl, core: None },
-            Reading { id: "cpu.package_power".into(), label: "".into(), group: "".into(), unit: "W".into(), value: 55.0, core: None },
+            Reading { id: "cpu.vcore".into(), label: "".into(), group: "".into(), unit: "V".into(), value: vcore, core: None, device: None, integrated: None, source: None },
+            Reading { id: "cpu.tctl".into(), label: "".into(), group: "".into(), unit: "C".into(), value: tctl, core: None, device: None, integrated: None, source: None },
+            Reading { id: "cpu.package_power".into(), label: "".into(), group: "".into(), unit: "W".into(), value: 55.0, core: None, device: None, integrated: None, source: None },
         ];
         for c in 0..2u32 {
-            readings.push(Reading { id: format!("cpu.core.{c}.eff_clock"), label: "".into(), group: "".into(), unit: "MHz".into(), value: eff[c as usize], core: Some(c) });
-            readings.push(Reading { id: format!("cpu.core.{c}.clock"), label: "".into(), group: "".into(), unit: "MHz".into(), value: eff[c as usize] + 10.0, core: Some(c) });
-            readings.push(Reading { id: format!("cpu.core.{c}.vid"), label: "".into(), group: "".into(), unit: "V".into(), value: vid[c as usize], core: Some(c) });
+            readings.push(Reading { id: format!("cpu.core.{c}.eff_clock"), label: "".into(), group: "".into(), unit: "MHz".into(), value: eff[c as usize], core: Some(c), device: None, integrated: None, source: None });
+            readings.push(Reading { id: format!("cpu.core.{c}.clock"), label: "".into(), group: "".into(), unit: "MHz".into(), value: eff[c as usize] + 10.0, core: Some(c), device: None, integrated: None, source: None });
+            readings.push(Reading { id: format!("cpu.core.{c}.vid"), label: "".into(), group: "".into(), unit: "V".into(), value: vid[c as usize], core: Some(c), device: None, integrated: None, source: None });
         }
         Snapshot { ts: "2026-11-30T22:19:00+07:00".into(), readings }
     }

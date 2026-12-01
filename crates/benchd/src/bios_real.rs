@@ -146,11 +146,13 @@ pub struct CbBiosReader {
     source: NvramSource,
     board: BoardProvider,
     probe: Mutex<Option<Probe>>,
+    /// Why the last read of the settings variable failed (cleared by a read that worked). For the status lamp.
+    last_error: Mutex<Option<String>>,
 }
 
 impl CbBiosReader {
     pub fn new(layouts: Result<LayoutSet, String>, layouts_from: String, source: NvramSource, board: BoardProvider) -> Self {
-        CbBiosReader { layouts, layouts_from, source, board, probe: Mutex::new(None) }
+        CbBiosReader { layouts, layouts_from, source, board, probe: Mutex::new(None), last_error: Mutex::new(None) }
     }
 
     /// The production wiring: layouts found at runtime, this machine's board, the given variable source.
@@ -189,20 +191,28 @@ impl CbBiosReader {
         *self.probe.lock().unwrap_or_else(|e| e.into_inner()) = Some(Probe { at: Instant::now(), ok });
     }
 
+    fn remember_error(&self, why: Option<String>) {
+        *self.last_error.lock().unwrap_or_else(|e| e.into_inner()) = why;
+    }
+
     /// One read of the settings variable. Records whether it worked (that is what `caps.nvram_read` reports).
     fn read_var(&self, l: &Layout) -> Result<Vec<u8>, BackendError> {
         match self.source.read(&l.var.name, &l.var.guid) {
             Ok(bytes) if !bytes.is_empty() => {
                 self.remember(true);
+                self.remember_error(None);
                 Ok(bytes)
             }
             Ok(_) => {
                 self.remember(false);
-                Err(BackendError::other(format!("{} is empty ({})", l.var.name, self.source.describe())))
+                let msg = format!("{} is empty ({})", l.var.name, self.source.describe());
+                self.remember_error(Some(msg.clone()));
+                Err(BackendError::other(msg))
             }
             Err(e) => {
                 self.remember(false);
                 let msg = format!("cannot read {}: {e} ({})", l.var.name, self.source.describe());
+                self.remember_error(Some(msg.clone()));
                 Err(match e {
                     SourceError::NotFound(_) | SourceError::PermissionDenied(_) | SourceError::Unsupported(_) => BackendError::unsupported(msg),
                     SourceError::Io(_) => BackendError::other(msg),
@@ -237,6 +247,37 @@ impl BiosReader for CbBiosReader {
 
     fn board(&self) -> Option<BoardInfo> {
         (self.board)()
+    }
+
+    /// For the status lamp. With a layout this is `caps()` (the cached probe read). Without one, the variable name is unknown, so one read of
+    /// the variable the loaded layouts use tells "no layout for this BIOS" (readable) from "no access at all" (not readable); cached like the probe.
+    fn health(&self) -> BiosHealth {
+        let bios_version = (self.board)().map(|b| b.bios_version);
+        let problem = || self.last_error.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        match self.selected() {
+            Ok(layout) => {
+                let c = self.caps();
+                BiosHealth {
+                    layout: Some(layout.id.clone()),
+                    nvram_readable: Some(c.nvram_read),
+                    bios_version,
+                    problem: if c.nvram_read { None } else { problem() },
+                    shaper: c.nvram_read && layout.shaper.is_some(),
+                }
+            }
+            Err(e) => {
+                let cached = {
+                    let p = self.probe.lock().unwrap_or_else(|e| e.into_inner());
+                    p.as_ref().filter(|p| p.at.elapsed() < PROBE_TTL).map(|p| p.ok)
+                };
+                let readable = match (cached, self.layouts.as_ref().ok().and_then(|s| s.all().first())) {
+                    (Some(ok), _) => Some(ok),
+                    (None, Some(first)) => Some(self.read_var(first).is_ok()),
+                    (None, None) => None,
+                };
+                BiosHealth { layout: None, nvram_readable: readable, bios_version, problem: Some(e.message), shaper: false }
+            }
+        }
     }
 
     fn read(&self) -> Result<BiosTune, BackendError> {
@@ -371,6 +412,31 @@ mod tests {
         // an empty variable is not a success either
         let r = reader("1804", Box::new(Counting { reads: Arc::new(AtomicUsize::new(0)), answer: Ok(vec![]) }));
         assert!(!r.caps().nvram_read);
+    }
+
+    #[test]
+    fn health_tells_a_matched_layout_from_no_layout_and_a_failed_read_from_a_good_one() {
+        // layout matched + readable: ok
+        let r = reader("1804", Box::new(Counting { reads: Arc::new(AtomicUsize::new(0)), answer: Ok(vec![0u8; 16]) }));
+        let h = r.health();
+        assert_eq!((h.layout.as_deref(), h.nvram_readable, h.bios_version.as_deref(), h.problem.as_deref()), (Some("asus-ocmr/1804"), Some(true), Some("1804"), None));
+        // layout matched, variable not readable: the layout stays, the reason is kept
+        let r = reader("1804", Box::new(Counting { reads: Arc::new(AtomicUsize::new(0)), answer: Err(|| SourceError::PermissionDenied("run elevated".into())) }));
+        let h = r.health();
+        assert_eq!((h.layout.as_deref(), h.nvram_readable), (Some("asus-ocmr/1804"), Some(false)));
+        assert!(h.problem.as_deref().is_some_and(|p| p.contains("cannot read VARSTORE_OCMR_SETTINGS_NAME") && p.contains("run elevated")), "{:?}", h.problem);
+        // a BIOS nobody mapped but the variable reads: no layout, readable (the "BIOS update outran the layouts" case)
+        let reads = Arc::new(AtomicUsize::new(0));
+        let r = reader("9999", Box::new(Counting { reads: reads.clone(), answer: Ok(vec![1, 2, 3]) }));
+        let h = r.health();
+        assert_eq!((h.layout, h.nvram_readable, h.bios_version.as_deref()), (None, Some(true), Some("9999")));
+        assert!(h.problem.as_deref().is_some_and(|p| p.contains("not mapped") && p.contains("9999")), "{:?}", h.problem);
+        r.health();
+        assert_eq!(reads.load(Ordering::SeqCst), 1, "the one probe read is cached like the capability probe");
+        // the same unmapped BIOS and nothing readable
+        let r = reader("9999", Box::new(Counting { reads: Arc::new(AtomicUsize::new(0)), answer: Err(|| SourceError::NotFound("x".into())) }));
+        let h = r.health();
+        assert_eq!((h.layout, h.nvram_readable), (None, Some(false)));
     }
 
     #[test]

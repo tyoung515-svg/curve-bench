@@ -1,9 +1,12 @@
 import { EventsDrawer } from "./components/EventsDrawer";
 import { Gate } from "./components/Gate";
+import { StatusPanel } from "./components/StatusPanel";
 import { TopBar } from "./components/TopBar";
 import { useRoute } from "./lib/route";
 import { dismissNotice, useStore } from "./lib/store";
 import { Bench } from "./pages/Bench";
+import { Ledger } from "./pages/Ledger";
+import { Memory } from "./pages/Memory";
 import { Monitor } from "./pages/Monitor";
 import { Tune } from "./pages/Tune";
 
@@ -17,6 +20,7 @@ export function App() {
   return (
     <div className="app">
       <TopBar route={route} />
+      <StatusPanel />
       {connected && bridge === "down" && (
         <div className="banner" role="status">
           <strong>Sensor bridge is down.</strong> Some sensors may be missing until it comes back. The helper restarts it once on its own.
@@ -31,7 +35,11 @@ export function App() {
         </div>
       )}
       {connected && <EventsDrawer />}
-      {connected ? route === "monitor" ? <Monitor /> : route === "tune" ? <Tune /> : <Bench /> : <Gate />}
+      {connected ? (
+        route === "monitor" ? <Monitor /> : route === "tune" ? <Tune /> : route === "memory" ? <Memory /> : route === "ledger" ? <Ledger /> : <Bench />
+      ) : (
+        <Gate />
+      )}
     </div>
   );
 }

@@ -34,8 +34,9 @@ function Has($obj, [string]$name) { return ($null -ne $obj) -and ($obj.PSObject.
 
 function Quote([string]$s) { if ($s -match '[\s"]') { return '"' + $s.Replace('"', '\"') + '"' } else { return $s } }
 
-function Start-Bridge([string]$exe, [string[]]$argList) {
+function Start-Bridge([string]$exe, [string[]]$argList, [hashtable]$envVars = @{}) {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
+    foreach ($k in $envVars.Keys) { $psi.EnvironmentVariables[$k] = [string]$envVars[$k] }
     $psi.FileName = $exe
     $psi.Arguments = (($argList | ForEach-Object { Quote $_ }) -join ' ')
     $psi.UseShellExecute = $false
@@ -112,19 +113,21 @@ try {
         if ((Has $e 'core') -ne (Has $a 'core')) { $mism++ } elseif ((Has $e 'core') -and $a.core -ne $e.core) { $mism++ }
     }
     Check ($mism -eq 0) 'sensors: every reading equals snapshot.json (id, label, group, unit, value, core)'
-    $idRe = '^(cpu\.(tctl|package_power|usage|vcore|vid|vsoc|vmisc|vddio)|cpu\.ccd\d+\.temp|cpu\.core\.\d+\.(usage|clock|eff_clock|vid)|mem\.dimm\.[A-Z]\d\.temp|mem\.ram\.(used|total)|gpu\.\d+\.(temp|hotspot|power|usage|vram\.used|vram\.total)|board\.(vrm|chipset|mb)\.temp|fan\.[a-z0-9_]+\.(rpm|duty)|drive\.\d+\.temp)$'
+    # (the fixture also carries benchd's disk.<n>.* ids, which the real bridge never sends)
+    $idRe = '^(cpu\.(tctl|package_power|usage|vcore|vid|vsoc|vmisc|vddio)|cpu\.ccd\d+\.temp|cpu\.core\.\d+\.(usage|usage_min|clock|eff_clock|vid|power)|mem\.dimm\.[A-Z]\d\.temp|mem\.ram\.(used|total)|gpu\.\d+\.(temp|hotspot|power|usage|vram\.used|vram\.total|core_clock|mem_clock|vcore|mem_temp)|gpu\.\d+\.fan\.\d+\.rpm|board\.(vrm|chipset|mb)\.temp|fan\.[a-z0-9_]+\.(rpm|duty)|drive\.\d+\.(temp|read_total|write_total)|disk\.\d+\.(read_rate|write_rate|busy))$'
     $badIds = @($rd | Where-Object { $_.id -notmatch $idRe })
     Check ($badIds.Count -eq 0) 'sensors: all ids are in the CONTRACTS.md id table'
     Check ((@($rd | Select-Object -ExpandProperty id -Unique)).Count -eq $rd.Count) 'sensors: ids are unique'
     $unitOk = $true
     foreach ($x in $rd) {
         $want = switch -Regex ($x.id) {
-            '\.(temp|tctl|hotspot)$|^cpu\.tctl$' { 'C' }
+            '\.(temp|mem_temp|tctl|hotspot)$|^cpu\.tctl$' { 'C' }
             '^cpu\.package_power$|\.power$' { 'W' }
-            '\.usage$|\.duty$' { '%' }
-            '\.(clock|eff_clock)$' { 'MHz' }
-            '^cpu\.v|\.vid$' { 'V' }
-            '^mem\.ram\.|\.vram\.' { 'bytes' }
+            '\.(usage|usage_min|duty|busy)$' { '%' }
+            '\.(read|write)_rate$' { 'B/s' }
+            '\.(clock|eff_clock|core_clock|mem_clock)$' { 'MHz' }
+            '^cpu\.v|\.vid$|\.vcore$' { 'V' }
+            '^mem\.ram\.|\.vram\.|_total$' { 'bytes' }
             '\.rpm$' { 'rpm' }
             default { $null }
         }
@@ -150,6 +153,17 @@ try {
 
     $r = Cmd $b 6 'shaper_read'
     Check ($r.Obj.ok -eq $false -and $r.Obj.status -eq 'UNKNOWN_CMD' -and $r.Obj.error -match '^Unsupported' -and -not (Has $r.Obj 'result')) 'shaper_read: error with status UNKNOWN_CMD, no result (zeros never reported)'
+
+    # status: PawnIO + HWiNFO's shared memory, for the status lamps (no hardware access)
+    $r = Cmd $b 61 'status'
+    $stt = $r.Obj.result
+    Check ($r.Obj.ok -eq $true -and $r.Obj.id -eq 61 -and (Has $stt 'pawnio') -and (Has $stt 'pawnio_detail') -and (Has $stt 'hwinfo')) 'status: ok, id echoed, has pawnio, pawnio_detail and hwinfo'
+    Check (@('ok', 'missing', 'error') -contains $stt.pawnio -and $stt.pawnio -eq $h.pawnio) 'status: pawnio is ok|missing|error and the same string as hello.pawnio'
+    $hwst = $stt.hwinfo
+    Check ((Has $hwst 'state') -and (Has $hwst 'poll_age_s') -and (Has $hwst 'running') -and (Has $hwst 'was_ok') -and (Has $hwst 'reason') -and (@('ok', 'stale', 'off') -contains $hwst.state)) 'status: hwinfo has state (ok|stale|off), poll_age_s, running, was_ok and reason'
+    Check ($hwst.state -eq 'ok' -and $null -eq $hwst.running -and $hwst.was_ok -eq $true -and $null -eq $hwst.reason) 'status: the fixture machine shares HWiNFO: ok, process not looked up (running null), was_ok, no reason'
+    $fx = Get-Content (Join-Path $FixturesDir 'bridge_status.json') -Raw | ConvertFrom-Json
+    Check ($stt.pawnio -eq $fx.pawnio -and $hwst.state -eq $fx.hwinfo.state) 'status: the fake answers from fixtures/json/bridge_status.json'
 
     # refusals: every write-ish name, near misses and wrong shapes
     $refused = 0; $total = 0
@@ -193,6 +207,21 @@ try {
 }
 finally {
     if (-not $b.Proc.HasExited) { $b.Proc.Kill() }
+}
+
+# ---------------------------------------------------------------------------------------------
+Write-Host "`n[1b] status in --fake with CB_FAKE_HWINFO / CB_FAKE_PAWNIO (the demo variants)"
+foreach ($case in @(@('stale', 'ok', 45), @('off', 'missing', $null))) {
+    $b = Start-Bridge $Exe @('--fake', '--fixtures', $FixturesDir) @{ CB_FAKE_HWINFO = $case[0]; CB_FAKE_PAWNIO = $case[1] }
+    try {
+        $r = Cmd $b 1 'status'
+        $s2 = $r.Obj.result
+        Check ($r.Obj.ok -eq $true -and $s2.hwinfo.state -eq $case[0] -and $s2.hwinfo.running -eq $true -and $s2.hwinfo.was_ok -eq $true -and -not [string]::IsNullOrEmpty($s2.hwinfo.reason)) ("status: CB_FAKE_HWINFO=$($case[0]) -> hwinfo $($case[0]), process running, was_ok, with a reason")
+        Check ($s2.hwinfo.poll_age_s -eq $case[2]) ("status: poll_age_s is $($case[2])")
+        Check ($s2.pawnio -eq $case[1] -and ($case[1] -eq 'ok' -or -not [string]::IsNullOrEmpty($s2.pawnio_detail))) ("status: CB_FAKE_PAWNIO=$($case[1]) -> pawnio $($case[1])" + $(if ($case[1] -ne 'ok') { ' with a pawnio_detail' } else { '' }))
+        $null = Cmd $b 2 'quit'
+    }
+    finally { if (-not $b.Proc.HasExited) { $b.Proc.Kill() } }
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -263,8 +292,8 @@ $mapped = Invoke-MapDump @('--boards', $boards, '--board-vendor', 'ASUSTeK COMPU
 $ids = @($mapped.readings | ForEach-Object { $_.id })
 Check ($mapped.raw -eq 308 -and $ids.Count -gt 60) "mapper reads all 308 raw sensors and emits $($ids.Count) readings"
 Check ((@($ids | Select-Object -Unique)).Count -eq $ids.Count) 'ids are unique (no more 16 VIDs colliding on cpu.vid)'
-$idReD = '^(cpu\.(tctl|package_power|usage|vcore|vid|vsoc|vmisc|vddio)|cpu\.ccd\d+\.temp|cpu\.core\.\d+\.(usage|clock|eff_clock|vid)|mem\.dimm\.[A-Z]\d\.temp|mem\.ram\.(used|total)|gpu\.\d+\.(temp|hotspot|power|usage|vram\.used|vram\.total)|board\.(vrm|chipset|mb)\.temp|fan\.[a-z0-9_]+\.(rpm|duty)|drive\.\d+\.temp)$'
-Check (@($ids | Where-Object { $_ -notmatch $idReD }).Count -eq 0) 'every id is in the CONTRACTS.md table (incl. cpu.core.<n>.vid and board.mb.temp)'
+$idReD = '^(cpu\.(tctl|package_power|usage|vcore|vid|vsoc|vmisc|vddio)|cpu\.ccd\d+\.temp|cpu\.core\.\d+\.(usage|usage_min|clock|eff_clock|vid|power)|mem\.dimm\.[A-Z]\d\.temp|mem\.ram\.(used|total)|gpu\.\d+\.(temp|hotspot|power|usage|vram\.used|vram\.total|core_clock|mem_clock|vcore|mem_temp)|gpu\.\d+\.fan\.\d+\.rpm|board\.(vrm|chipset|mb)\.temp|fan\.[a-z0-9_]+\.(rpm|duty)|drive\.\d+\.(temp|read_total|write_total))$'
+Check (@($ids | Where-Object { $_ -notmatch $idReD }).Count -eq 0) 'every id is in the CONTRACTS.md table (incl. cpu.core.<n>.usage_min and board.mb.temp)'
 Check (-not ($mapped | ConvertTo-Json -Depth 5 -Compress).Contains('NaN')) 'no NaN in the output'
 
 # 1. per-core usage: 16 physical cores, the busier of the two threads, never an id >= 16
@@ -290,12 +319,35 @@ Check $splitOk 'with an OS table that pairs logical processor n with n+16 the us
 $mappedNone = Invoke-MapDump @('--boards', $boards, '--board-vendor', 'ASUSTeK COMPUTER INC.', '--board-model', 'ROG STRIX X870-F GAMING WIFI')
 Check (@($mappedNone.readings | Where-Object { $_.id -match '^cpu\.core\.\d+\.usage$' }).Count -eq 0) 'without an OS table (and 32 load sensors vs 16 core clocks) no per-core usage is emitted at all'
 
-# 2. VIDs
+# 1b. usage_min = the LESS busy of the core's two threads (pairs:16: core n = logical processors 2n and 2n+1)
+$minOk = $true
+for ($c = 0; $c -lt 16; $c++) {
+    $want = [math]::Min([double]$lp[2 * $c].value, [double]$lp[2 * $c + 1].value)
+    $got = ById $mapped "cpu.core.$c.usage_min"
+    if ($null -eq $got -or -not (Near $got.value $want) -or $got.core -ne $c -or $got.unit -ne '%') { $minOk = $false; Write-Host "        core $c usage_min: want $want, got $($got.value)" }
+}
+Check $minOk 'cpu.core.<n>.usage_min = min(logical processor 2n, 2n+1) for every core, in %, with the core field'
+Check (@($mappedNone.readings | Where-Object { $_.id -match '^cpu\.core\.\d+\.usage_min$' }).Count -eq 0) 'without an OS table no usage_min either (no guess)'
+
+# 1c. effective clock: LHM only (no HWiNFO in this replay): the raw "Core #n (Effective)" value, tagged source lhm
+$effOk = $true
+for ($c = 0; $c -lt 16; $c++) {
+    $row = @($dumpRows | Where-Object { $_.hw_kind -eq 'Cpu' -and $_.name -eq "Core #$($c + 1) (Effective)" })[0]
+    $got = ById $mapped "cpu.core.$c.eff_clock"
+    if ($null -eq $got -or -not (Near $got.value ([math]::Round([double]$row.value, 3))) -or $got.source -ne 'lhm') { $effOk = $false; Write-Host "        core $c eff_clock: want $($row.value) (lhm), got $($got.value) ($($got.source))" }
+}
+Check $effOk 'cpu.core.<n>.eff_clock = the LHM "Core #n (Effective)" value with "source":"lhm" for all 16 cores'
+Check (@($mapped.readings | Where-Object { (Has $_ 'source') -and $_.id -notmatch '\.eff_clock$|\.vid$' }).Count -eq 0) 'only eff_clock / vid readings carry a source'
+
+# 2. VIDs: LHM reports 0.2-0.3 V per core on this Zen 5 CPU while Vcore is 1.1 V; HWiNFO says 1.28-1.30 V. Without HWiNFO they are omitted, not 0, not the bogus value.
 $vids = @($ids | Where-Object { $_ -match '^cpu\.core\.\d+\.vid$' })
-Check ($vids.Count -eq 16) 'cpu.core.<n>.vid for all 16 cores'
 $vidSrc = @($dumpRows | Where-Object { $_.hw_kind -eq 'Cpu' -and $_.name -match '^Core #\d+ VID$' } | ForEach-Object { [double]$_.value })
 $vidTop = ($vidSrc | Measure-Object -Maximum).Maximum
-Check ((Near (ById $mapped 'cpu.vid').value $vidTop) -and ((ById $mapped 'cpu.vid').value -eq (@($mapped.readings | Where-Object { $_.id -match '^cpu\.core\.\d+\.vid$' } | Measure-Object value -Maximum).Maximum))) "cpu.vid = highest per-core VID ($vidTop V)"
+Check ($vidSrc.Count -eq 16 -and $vidTop -lt 0.5) "the dump's LHM per-core VIDs are the bogus ones (16 of them, highest $vidTop V)"
+Check ($vids.Count -eq 0 -and -not ($ids -contains 'cpu.vid')) 'no cpu.core.<n>.vid and no cpu.vid without HWiNFO: the bogus LHM VIDs are left out'
+Check ((Near (ById $mapped 'cpu.vcore').value 1.112)) 'cpu.vcore (Super I/O) is still there to tell the VIDs are wrong (1.112 V)'
+$famMapped = Invoke-MapDump @('--boards', $boards, '--board-vendor', 'ASUSTeK COMPUTER INC.', '--board-model', 'ROG STRIX X870-F GAMING WIFI', '--topology', 'pairs:16', '--cpu-family', '26')
+Check (@($famMapped.readings | Where-Object { $_.id -match '\.vid$' }).Count -eq 0) 'CPU family 26 (Zen 5) given: still no VIDs'
 
 # 3. board profile
 $f = @{}
@@ -322,6 +374,57 @@ Check ((Near (ById $mapped 'mem.dimm.A2.temp').value 41.25) -and (Near (ById $ma
 Check ((Near (ById $mapped 'drive.0.temp').value 46) -and (Near (ById $mapped 'drive.1.temp').value 40)) 'drive.0 = /nvme/0, drive.1 = /nvme/1 (stable order, not LHM enumeration order)'
 Check ((ById $mapped 'gpu.0.temp').value -eq 40 -and (ById $mapped 'gpu.1.vram.total').value -eq 2147483648) 'gpu.0 = the RTX 4070 Ti SUPER, gpu.1 = the Ryzen iGPU'
 
+# 5. 0.2 detail sensors, device and integrated (docs/CONTRACTS.md "Sensor id scheme")
+$smu = @($dumpRows | Where-Object { $_.hw_kind -eq 'Cpu' -and $_.type -eq 'Power' -and $_.name -match '^Core #(\d+) \(SMU\)$' })
+$powOk = ($smu.Count -eq 16)
+foreach ($row in $smu) {
+    $n = [int]($row.name -replace '\D', '') - 1
+    $got = ById $mapped "cpu.core.$n.power"
+    if ($null -eq $got -or -not (Near $got.value $row.value) -or $got.core -ne $n -or $got.unit -ne 'W' -or $got.group -ne 'cores') { $powOk = $false; Write-Host "        core $n power: want $($row.value), got $($got.value)" }
+}
+Check ($powOk -and @($ids | Where-Object { $_ -match '^cpu\.core\.\d+\.power$' }).Count -eq 16) 'cpu.core.<n>.power: LHM "Core #k (SMU)" for all 16 cores, k-1 = n, in W (same numbering as the VIDs)'
+function DumpVal([string]$hwKind, [string]$hwId, [string]$type, [string]$name) { return [double]@($dumpRows | Where-Object { $_.hw_kind -eq $hwKind -and $_.hw_id -eq $hwId -and $_.type -eq $type -and $_.name -eq $name })[0].value }
+$gpuOk = $true
+foreach ($t in @(
+    @('gpu.0.core_clock', (DumpVal 'GpuNvidia' '/gpu-nvidia/0' 'Clock' 'GPU Core'), 'MHz'),
+    @('gpu.0.mem_clock',  (DumpVal 'GpuNvidia' '/gpu-nvidia/0' 'Clock' 'GPU Memory'), 'MHz'),
+    @('gpu.0.vcore',      (DumpVal 'GpuNvidia' '/gpu-nvidia/0' 'Voltage' 'GPU Core Voltage'), 'V'),
+    @('gpu.0.mem_temp',   (DumpVal 'GpuNvidia' '/gpu-nvidia/0' 'Temperature' 'GPU Memory Junction'), 'C'),
+    @('gpu.0.fan.1.rpm',  (DumpVal 'GpuNvidia' '/gpu-nvidia/0' 'Fan' 'GPU Fan 1'), 'rpm'),
+    @('gpu.0.fan.2.rpm',  (DumpVal 'GpuNvidia' '/gpu-nvidia/0' 'Fan' 'GPU Fan 2'), 'rpm'),
+    @('gpu.1.core_clock', (DumpVal 'GpuAmd' '/gpu-amd/0' 'Clock' 'GPU Core'), 'MHz'),
+    @('gpu.1.mem_clock',  (DumpVal 'GpuAmd' '/gpu-amd/0' 'Clock' 'GPU Memory'), 'MHz'),
+    @('gpu.1.vcore',      (DumpVal 'GpuAmd' '/gpu-amd/0' 'Voltage' 'GPU Core'), 'V'))) {
+    $got = ById $mapped $t[0]
+    if ($null -eq $got -or -not (Near $got.value $t[1]) -or $got.unit -ne $t[2]) { $gpuOk = $false; Write-Host "        $($t[0]): want $($t[1]) $($t[2]), got $($got.value) $($got.unit)" }
+}
+Check $gpuOk 'GPU detail: core/memory clock, core voltage ("GPU Core Voltage" on NVIDIA, "GPU Core" on the AMD iGPU), memory junction temperature, fans 1 and 2 (0 rpm = zero-rpm mode, still reported)'
+Check (-not ($ids -contains 'gpu.1.mem_temp') -and @($ids | Where-Object { $_ -like 'gpu.1.fan.*' }).Count -eq 0) 'the iGPU has no memory temperature and no fan readings (the hardware lacks them: absent, not 0)'
+$gib = 1073741824.0
+$drvOk = $true
+foreach ($t in @(
+    @('drive.0.read_total', (DumpVal 'Storage' '/nvme/0' 'Data' 'Data Read')),    @('drive.0.write_total', (DumpVal 'Storage' '/nvme/0' 'Data' 'Data Written')),
+    @('drive.1.read_total', (DumpVal 'Storage' '/nvme/1' 'Data' 'Data Read')),    @('drive.1.write_total', (DumpVal 'Storage' '/nvme/1' 'Data' 'Data Written')))) {
+    $got = ById $mapped $t[0]
+    if ($null -eq $got -or [math]::Abs($got.value - [math]::Round($t[1] * $gib)) -gt 0.5 -or $got.unit -ne 'bytes') { $drvOk = $false; Write-Host "        $($t[0]): want $([math]::Round($t[1] * $gib)) bytes, got $($got.value) $($got.unit)" }
+}
+Check $drvOk 'drive.<i>.read_total / write_total = LHM "Data Read" / "Data Written" (GiB, 2^30 bytes) converted to bytes, on the same drive index as the temperature'
+Check (-not ($ids | Where-Object { $_ -like 'disk.*' })) 'no disk.<n>.* readings (benchd adds those from the Windows counters)'
+$cpuHw = @($dumpRows | Where-Object { $_.hw_kind -eq 'Cpu' })[0].hw_name
+$devOk = $true
+foreach ($x in $mapped.readings) {
+    $wantDev = $null
+    if ($x.id -like 'cpu.*') { $wantDev = $cpuHw }
+    elseif ($x.id -like 'gpu.0.*') { $wantDev = 'NVIDIA GeForce RTX 4070 Ti SUPER' }
+    elseif ($x.id -like 'gpu.1.*') { $wantDev = 'AMD Radeon(TM) Graphics' }
+    elseif ($x.id -like 'drive.*') { $wantDev = 'WD_BLACK SN850X 2000GB' }
+    $gotDev = if (Has $x 'device') { $x.device } else { $null }
+    if ($gotDev -ne $wantDev) { $devOk = $false; Write-Host "        device on $($x.id): want '$wantDev', got '$gotDev'" }
+}
+Check ($devOk -and $cpuHw -match 'Ryzen 9 9950X') "device is the LHM hardware name on every cpu.* ($cpuHw), gpu.* and drive.* reading, and absent elsewhere"
+$intBad = @($mapped.readings | Where-Object { ((Has $_ 'integrated') -and $_.integrated -ne $true) -or ((Has $_ 'integrated') -ne ($_.id -like 'gpu.1.*')) })
+Check ($intBad.Count -eq 0 -and @($mapped.readings | Where-Object { $_.id -like 'gpu.1.*' -and $_.integrated -eq $true }).Count -ge 4) 'integrated:true on every gpu.1.* (Ryzen iGPU) reading and on nothing else; discrete GPU readings omit the key'
+
 Write-Host "`n[6b] OS logical-processor -> core table (--show-topology: a plain OS query, no driver)"
 $topoJson = & $Exe '--show-topology' 2>$null | Out-String
 $topo = $topoJson | ConvertFrom-Json
@@ -342,7 +445,7 @@ if ($loadExit -ne 0) { Write-Host $out }
 Write-Host "`n[7] static check: no write call in the real-hardware code"
 $forbidden = '\b(Set[A-Z]\w*|Write[A-Z]\w*|SmuWriteReg|SendRsmuCommand|SendMp1Command|SendHsmpCommand|SendGpuMbCommand|SendSmuCommand|Enable[A-Z]\w*|Disable[A-Z]\w*|Start[A-Z]\w*|Stop[A-Z]\w*|Manage[A-Z]\w*|Transfer[A-Z]\w*|RefreshPowerTable|SetSoftware|SetDefault|IControl|Control)\b'
 $hits = @()
-foreach ($f in 'ZsSide.cs', 'LhmSide.cs', 'RealBackend.cs') {
+foreach ($f in 'ZsSide.cs', 'LhmSide.cs', 'RealBackend.cs', 'HwinfoSource.cs') {
     $lines = Get-Content (Join-Path $root "src\$f")
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $code = $lines[$i]
@@ -355,8 +458,12 @@ foreach ($f in 'ZsSide.cs', 'LhmSide.cs', 'RealBackend.cs') {
         }
     }
 }
-Check ($hits.Count -eq 0) 'ZsSide.cs, LhmSide.cs, RealBackend.cs reference no Set*/Write*/Enable*/Disable*/Start*/Stop*/Manage*/Transfer*/Refresh*/Control/Send*Command member'
+Check ($hits.Count -eq 0) 'ZsSide.cs, LhmSide.cs, RealBackend.cs, HwinfoSource.cs reference no Set*/Write*/Enable*/Disable*/Start*/Stop*/Manage*/Transfer*/Refresh*/Control/Send*Command member'
 if ($hits.Count) { $hits | ForEach-Object { Write-Host "        $_" } }
+
+# HWiNFO's shared memory (the optional second source) is opened for reading only, and never created
+$hw = [regex]::Replace((Get-Content (Join-Path $root 'src\HwinfoSource.cs') -Raw), '//.*', '')
+Check (($hw -match 'OpenExisting\(MapName, MemoryMappedFileRights\.Read\)') -and ($hw -match 'MemoryMappedFileAccess\.Read\)') -and ($hw -notmatch 'CreateNew|CreateOrOpen|CreateFromFile|ReadWrite|MemoryMappedFileAccess\.Write|\.Write\(|WriteArray|\.Flush')) 'HwinfoSource.cs opens the HWiNFO shared memory with read rights only (OpenExisting + Read, no create, no write)'
 
 $cmdNames = @()
 foreach ($m in [regex]::Matches((Get-Content (Join-Path $root 'src\ZsSide.cs') -Raw), 'RunGet\("(\w+)"')) { $cmdNames += $m.Groups[1].Value }

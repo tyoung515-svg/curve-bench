@@ -1,7 +1,10 @@
 // One small external store for everything the pages share. Plain TypeScript, read in React with
 // useStore(selector). Selectors must return existing references (fields of the state), never new
-// arrays or objects, or React re-renders in a loop.
+// arrays or objects, or React re-renders in a loop. That includes `history`: pushSnapshot builds a
+// new History per sample and the old one is never mutated, so `s => s.history` is safe, and
+// anything derived from it (a window, a score) is computed in the component with useMemo.
 
+import { cpuTimeline, inEffectAt, profileName } from "./ledgerview";
 import { useSyncExternalStore } from "react";
 import {
   backendRetry,
@@ -15,17 +18,21 @@ import {
   RpcFail,
 } from "./rpc";
 import { newestFirst } from "./format";
+import { emptyHistory, pushSnapshot, type History } from "./history";
 import { indexReadings, type Index } from "./sensors";
 import type {
   BackendStatus,
   BenchTests,
   BiosTune,
   CbEvent,
+  GpuMemory,
   LedgerRow,
   LiveTune,
   RunProgress,
   Snapshot,
   StatsResult,
+  StatusComponent,
+  StatusResult,
   SystemInfo,
   TestDef,
 } from "./types";
@@ -45,7 +52,13 @@ export interface Prefs {
   showStats: boolean;
   coreView: CoreView;
   layout: Layout;
+  /** Show the integrated GPU in the GPU tile (hidden by default behind a toggle). */
+  showIgpu: boolean;
 }
+
+/** The tiles that open a detail panel with graphs. */
+export type DetailId = "cpu" | "ccd" | "volt" | "gpu" | "drives";
+export const DETAIL_IDS: readonly DetailId[] = ["cpu", "ccd", "volt", "gpu", "drives"];
 
 export interface Res<T> {
   data: T | null;
@@ -68,6 +81,8 @@ export interface State {
   ix: Index;
   stats: StatsResult | null;
   tctlHist: number[];
+  /** Every reading's recent values (about 10 minutes), for the detail graphs. */
+  history: History;
   /** Highest clock seen this session (MHz), rounded up; keeps the per-core bars stable. */
   clockMax: number;
   live: Res<LiveTune>;
@@ -77,11 +92,24 @@ export interface State {
   eventsError: string | null;
   tests: Res<BenchTests>;
   runs: LedgerRow[];
+  /** Ledger rows of kind "event" (the core headroom score reads WHEA history from them). */
+  ledgerEvents: LedgerRow[];
   ledgerError: string | null;
+  /** The CPU profile row in effect now (not a draft, a planned row or a memory boot; see lib/ledgerview.ts). Its NAME tags runs. */
   profile: LedgerRow | null;
+  /** Every profile row (newest first, the last 200, memory boots and drafts included): the probe compare reads the CO of two profiles from them. */
+  profiles: LedgerRow[];
   progress: Record<string, RunProgress>;
   notice: Notice | null;
-  ui: { drawer: boolean; fans: boolean; editing: boolean };
+  /** What the helper last said about its connections (the lamps), or null before it said anything on this connection. */
+  status: StatusComponent[] | null;
+  /** Why the status could not be read (an older helper has no status methods). */
+  statusError: string | null;
+  /** When the connection to the helper last changed state (RFC 3339), for the helper lamp. */
+  helperSince: string | null;
+  /** `gpu.memory` (per-process GPU memory): fetched only while the GPU detail panel is open. An older helper has none (`error` says so). */
+  gpuMem: Res<GpuMemory>;
+  ui: { drawer: boolean; fans: boolean; editing: boolean; detail: DetailId | null; status: boolean };
   prefs: Prefs;
 }
 
@@ -92,6 +120,7 @@ export const TILE_TITLES: Record<string, string> = {
   errors: "Errors",
   cores: "Per-core clocks",
   mem: "Memory",
+  headroom: "Core headroom",
   gpu: "GPU",
   board: "Board and fans",
   drives: "Drives",
@@ -99,8 +128,8 @@ export const TILE_TITLES: Record<string, string> = {
 };
 
 export const DEFAULT_LAYOUT: Layout = {
-  order: ["cpu", "ccd", "volt", "errors", "cores", "mem", "gpu", "board", "drives", "tune"],
-  spans: { cpu: 3, ccd: 3, volt: 3, errors: 3, cores: 7, mem: 5, gpu: 3, board: 6, drives: 3, tune: 12 },
+  order: ["cpu", "ccd", "volt", "errors", "cores", "mem", "headroom", "gpu", "board", "drives", "tune"],
+  spans: { cpu: 3, ccd: 3, volt: 3, errors: 3, cores: 7, mem: 5, headroom: 12, gpu: 3, board: 6, drives: 3, tune: 12 },
   hidden: {},
 };
 
@@ -117,6 +146,7 @@ function initial(): State {
     ix: {},
     stats: null,
     tctlHist: [],
+    history: emptyHistory(),
     clockMax: 5750,
     live: emptyRes(),
     bios: emptyRes(),
@@ -125,12 +155,18 @@ function initial(): State {
     eventsError: null,
     tests: emptyRes(),
     runs: [],
+    ledgerEvents: [],
     ledgerError: null,
     profile: null,
+    profiles: [],
     progress: {},
     notice: null,
-    ui: { drawer: false, fans: false, editing: false },
-    prefs: { mode: "auto", showStats: true, coreView: "gap", layout: structuredClone(DEFAULT_LAYOUT) },
+    status: null,
+    statusError: null,
+    helperSince: null,
+    gpuMem: emptyRes(),
+    ui: { drawer: false, fans: false, editing: false, detail: null, status: false },
+    prefs: { mode: "auto", showStats: true, coreView: "gap", layout: structuredClone(DEFAULT_LAYOUT), showIgpu: false },
   };
 }
 
@@ -163,8 +199,8 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
 function scheduleSave(): void {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const { mode, showStats, coreView, layout } = state.prefs;
-    void configSave({ version: 1, mode, showStats, coreView, layout });
+    const { mode, showStats, coreView, layout, showIgpu } = state.prefs;
+    void configSave({ version: 1, mode, showStats, coreView, layout, showIgpu });
   }, 400);
 }
 
@@ -189,7 +225,8 @@ export function parsePrefs(saved: Record<string, unknown> | null): Prefs {
   const mode = saved.mode === "approve" || saved.mode === "auto" || saved.mode === "yolo" ? saved.mode : d.mode;
   const coreView = saved.coreView === "clock" || saved.coreView === "eff" || saved.coreView === "gap" ? saved.coreView : d.coreView;
   const showStats = typeof saved.showStats === "boolean" ? saved.showStats : d.showStats;
-  return { mode, coreView, showStats, layout: mergeLayout(saved.layout) };
+  const showIgpu = typeof saved.showIgpu === "boolean" ? saved.showIgpu : d.showIgpu;
+  return { mode, coreView, showStats, layout: mergeLayout(saved.layout), showIgpu };
 }
 
 export function setPrefs(patch: Partial<Prefs>): void {
@@ -234,9 +271,10 @@ export function applySnapshot(s: Snapshot): void {
     const hist = t === undefined ? st.tctlHist : [...st.tctlHist, t].slice(-60);
     let clockMax = st.clockMax;
     for (const r of s.readings) {
-      if (r.unit === "MHz" && r.value > clockMax) clockMax = roundUp250(r.value);
+      // the per-core bars scale with the CPU's own clocks: a GPU's memory clock (10 GHz and up) must not stretch them
+      if (r.unit === "MHz" && /^cpu\.core\.\d+\./.test(r.id) && r.value > clockMax) clockMax = roundUp250(r.value);
     }
-    return { snap: s, ix, tctlHist: hist, clockMax };
+    return { snap: s, ix, tctlHist: hist, history: pushSnapshot(st.history, s), clockMax };
   });
 }
 
@@ -252,6 +290,38 @@ export function applyProgress(p: RunProgress): void {
     return { progress };
   });
   if (p.state !== "running") void refreshLedger();
+}
+
+/** Ask the helper where the GPU memory goes (`gpu.memory`). The helper reads its counters at most every 5 s however often this is called. */
+export async function refreshGpuMem(): Promise<void> {
+  const gen = state.backend.generation;
+  try {
+    const data = await rpc<GpuMemory>("gpu.memory");
+    if (gen === state.backend.generation && data && Array.isArray(data.adapters)) setState({ gpuMem: { data, error: null, loaded: true } });
+  } catch (e) {
+    // an older helper has no such method; keep what was shown and say why nothing is new
+    if (gen === state.backend.generation) setState((s) => ({ gpuMem: { data: s.gpuMem.data, error: msg(e), loaded: true } }));
+  }
+}
+
+/** `status.update` from the helper: the whole list, replacing the last one. */
+export function applyStatus(r: StatusResult): void {
+  if (!r || !Array.isArray(r.components)) return;
+  setState({ status: r.components, statusError: null });
+}
+
+/** Ask the helper for its connection status. `refresh: true` makes it look again now ("check again"). Returns the list, or null when it could not be read. */
+export async function refreshStatus(refresh = false): Promise<StatusComponent[] | null> {
+  const gen = state.backend.generation;
+  try {
+    const r = await rpc<StatusResult>("status.get", refresh ? { refresh: true } : {});
+    if (gen !== state.backend.generation) return null;
+    applyStatus(r);
+    return r.components;
+  } catch (e) {
+    if (gen === state.backend.generation) setState({ statusError: msg(e) });
+    return null;
+  }
 }
 
 export async function refreshStats(): Promise<void> {
@@ -279,14 +349,33 @@ export async function refreshTune(): Promise<void> {
   setState({ ...(live ? { live } : {}), ...(bios ? { bios } : {}) });
 }
 
+/** How many profile rows to read: drafts, planned rows, revisions and memory boots all count, and the one in effect must be among them. */
+const PROFILE_LIMIT = 200;
+
+/**
+ * The CPU profile row in effect now: the newest entry of the CPU timeline that has taken effect (drafts, planned rows and memory boots are
+ * not on it). Before 0.2 this was simply the newest profile row, so a planned C11 or a draft revision "C12-r2" tagged runs.
+ */
+export function profileInEffect(rows: LedgerRow[], now = Date.now()): LedgerRow | null {
+  return inEffectAt(cpuTimeline(rows), now)?.row ?? null;
+}
+
+/** How many run rows to keep: a probe from a while ago must still be found (the Bench page shows the first 30). */
+const RUN_LIMIT = 200;
+
 export async function refreshLedger(): Promise<void> {
   const gen = state.backend.generation;
   try {
     const [runs, profiles] = await Promise.all([
-      rpc<{ rows: LedgerRow[] }>("ledger.query", { kind: "run", limit: 30 }),
-      rpc<{ rows: LedgerRow[] }>("ledger.query", { kind: "profile", limit: 20 }),
+      rpc<{ rows: LedgerRow[] }>("ledger.query", { kind: "run", limit: RUN_LIMIT }),
+      rpc<{ rows: LedgerRow[] }>("ledger.query", { kind: "profile", limit: PROFILE_LIMIT }),
     ]);
-    if (gen === state.backend.generation) setState({ runs: newestFirst(runs.rows), profile: newestFirst(profiles.rows)[0] ?? null, ledgerError: null });
+    // Event rows only feed the core headroom score; an older helper or a failed read must not break the rest.
+    const events = await rpc<{ rows: LedgerRow[] }>("ledger.query", { kind: "event", limit: 500 }).catch(() => ({ rows: [] as LedgerRow[] }));
+    if (gen === state.backend.generation) {
+      const sorted = newestFirst(profiles.rows);
+      setState({ runs: newestFirst(runs.rows), ledgerEvents: newestFirst(events.rows), profile: profileInEffect(sorted), profiles: sorted, ledgerError: null });
+    }
   } catch (e) {
     if (gen === state.backend.generation) setState({ ledgerError: msg(e) });
   }
@@ -320,6 +409,8 @@ export async function bootstrap(gen: number): Promise<void> {
   await Promise.all([
     rpc("sensors.subscribe", { interval_ms: 1000 }).catch(() => undefined),
     rpc("events.subscribe").catch(() => undefined),
+    rpc("status.subscribe").catch(() => undefined),
+    refreshStatus(),
     refreshEvents(),
     refreshTune(),
     refreshLedger(),
@@ -346,6 +437,7 @@ export async function startApp(): Promise<void> {
     sensors: applySnapshot,
     event: applyEvent,
     progress: applyProgress,
+    statusUpdate: applyStatus,
   });
   onStatus(await backendStatus());
 }
@@ -360,6 +452,7 @@ function resetData(): void {
     ix: {},
     stats: null,
     tctlHist: [],
+    history: fresh.history,
     live: fresh.live,
     bios: fresh.bios,
     eventsCur: [],
@@ -367,16 +460,21 @@ function resetData(): void {
     eventsError: null,
     tests: fresh.tests,
     runs: [],
+    ledgerEvents: [],
     ledgerError: null,
     profile: null,
+    profiles: [],
     progress: {},
+    status: null,
+    statusError: null,
+    gpuMem: fresh.gpuMem,
   });
 }
 
 let lastGen = -1;
 function onStatus(s: BackendStatus): void {
   const prev = state.backend;
-  setState({ backend: s });
+  setState({ backend: s, ...(prev.state !== s.state || prev.mode !== s.mode ? { helperSince: new Date().toISOString() } : {}) });
   if (s.state !== "connected") {
     if (prev.state === "connected") resetData();
     return;
@@ -426,8 +524,9 @@ export function defaultParams(def: TestDef | undefined): Record<string, unknown>
   return out;
 }
 
+/** The NAME of the CPU profile in effect ("C12", never a revision's row id like "C12-r2"); runs are tagged with it. */
 export function currentProfileId(s: State): string | null {
-  return s.profile?.id ?? s.profile?.profile ?? null;
+  return s.profile ? profileName(s.profile) : null;
 }
 
 export function activeRun(s: State): RunProgress | null {
@@ -435,13 +534,13 @@ export function activeRun(s: State): RunProgress | null {
   return null;
 }
 
-/** Starts a test (the caller has already asked for approval where the mode needs it). */
-export async function startRun(testId: string): Promise<void> {
+/** Starts a test (the caller has already asked for approval where the mode needs it). `params` replaces the test's defaults (a soak sends its own). */
+export async function startRun(testId: string, params?: Record<string, unknown>): Promise<void> {
   const s = state;
   const def = s.tests.data?.builtin.find((t) => t.id === testId);
   const profile = currentProfileId(s);
   try {
-    await rpc<{ run_id: string }>("bench.run", { test: testId, params: defaultParams(def), ...(profile ? { profile } : {}) });
+    await rpc<{ run_id: string }>("bench.run", { test: testId, params: params ?? defaultParams(def), ...(profile ? { profile } : {}) });
   } catch (e) {
     if (e instanceof RpcFail && e.code === ERR.BUSY) showNotice("A test is already running. Stop it first, or wait for it to finish.");
     else if (e instanceof RpcFail && e.code === ERR.LIMIT_REFUSED) {

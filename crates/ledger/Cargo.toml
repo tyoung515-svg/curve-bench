@@ -1,6 +1,6 @@
 [package]
 name = "cb-ledger"
-version = "0.1.0"
+version = "0.2.0-preview"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "Curve Bench ledger: append-only SQLite store for runs, events and profiles, with import of the old JSON ledgers"

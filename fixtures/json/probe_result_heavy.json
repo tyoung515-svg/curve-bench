@@ -1,0 +1,35 @@
+{
+ "secs_per_core": 15,
+ "load": "2 threads (both SMT siblings), heavy (AVX2/FMA), pinned",
+ "profile": "C11",
+ "load_kind": "heavy",
+ "kernel": "avx2+fma",
+ "cores": [
+  {
+   "core": 0,
+   "samples": 10,
+   "eff_mhz": 5572,
+   "clock_mhz": 5725,
+   "usage_pct": 99.6,
+   "usage_min_pct": 99.3,
+   "vid_v": 1.312,
+   "power_w": 15.4,
+   "tctl_c": 77.2,
+   "ccd_temp_c": 69,
+   "vcore_v": 1.284
+  },
+  {
+   "core": 1,
+   "samples": 10,
+   "eff_mhz": 5558,
+   "clock_mhz": 5725,
+   "usage_pct": 99.8,
+   "usage_min_pct": 99.5,
+   "vid_v": 1.305,
+   "power_w": 15.2,
+   "tctl_c": 76.8,
+   "ccd_temp_c": 68.7,
+   "vcore_v": 1.281
+  }
+ ]
+}

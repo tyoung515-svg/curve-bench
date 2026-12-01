@@ -17,6 +17,9 @@ pub const FIX_BIOS_TUNE: &str = include_str!("../../../fixtures/json/bios_tune.j
 pub const FIX_EVENTS: &str = include_str!("../../../fixtures/json/events.json");
 pub const FIX_LEDGER: &str = include_str!("../../../fixtures/json/ledger.json");
 pub const FIX_RECIPE: &str = include_str!("../../../fixtures/json/recipe_corecycler.json");
+pub const FIX_PROBE: &str = include_str!("../../../fixtures/json/probe_result.json");
+pub const FIX_BRIDGE_STATUS: &str = include_str!("../../../fixtures/json/bridge_status.json");
+pub const FIX_STATUS: &str = include_str!("../../../fixtures/json/status.json");
 
 // ====================================================================================================
 // Bridge
@@ -60,23 +63,54 @@ pub fn fake_bridge_answer(cmd: &str, n: u64) -> Result<Value, (String, Option<St
             Ok(serde_json::to_value(t.pbo).expect("pbo serializes"))
         }
         "shaper_read" => Err(("SMU 0x84 answered UNKNOWN_CMD on SMU 98.82.0".into(), Some("UNKNOWN_CMD".into()))),
+        "status" => Ok(serde_json::from_str(FIX_BRIDGE_STATUS).expect("bridge_status fixture")),
         "quit" => Ok(json!({ "ok": true })),
         _ => Err(("refused".into(), None)),
     }
 }
 
-/// In-process bridge that answers from [`fake_bridge_answer`]. `set_down(true)` simulates a dead bridge.
+/// In-process bridge that answers from [`fake_bridge_answer`]. `set_down(true)` simulates a dead bridge (one that has given up).
 pub struct FakeBridge {
     n: AtomicU64,
     down: AtomicBool,
+    /// What the `status` command answers, and what the supervisor says about restarts: tests change them.
+    status_report: Mutex<Value>,
+    status_error: Mutex<Option<BridgeError>>,
+    restarted_ago: Mutex<Option<Duration>>,
 }
 
 impl FakeBridge {
     pub fn new() -> Self {
-        FakeBridge { n: AtomicU64::new(0), down: AtomicBool::new(false) }
+        FakeBridge {
+            n: AtomicU64::new(0),
+            down: AtomicBool::new(false),
+            status_report: Mutex::new(serde_json::from_str(FIX_BRIDGE_STATUS).expect("bridge_status fixture")),
+            status_error: Mutex::new(None),
+            restarted_ago: Mutex::new(None),
+        }
     }
     pub fn set_down(&self, down: bool) {
         self.down.store(down, Ordering::SeqCst);
+    }
+    /// The whole answer of the `status` command.
+    pub fn set_status_report(&self, v: Value) {
+        *self.status_report.lock().unwrap() = v;
+    }
+    /// Only HWiNFO's part of the `status` answer: state ("ok" | "stale" | "off"), `running`, `was_ok`.
+    pub fn set_hwinfo(&self, state: &str, running: Option<bool>, was_ok: bool) {
+        let mut r = self.status_report.lock().unwrap();
+        r["hwinfo"] = json!({"state": state, "poll_age_s": if state == "off" { Value::Null } else { json!(1) }, "running": running, "was_ok": was_ok, "reason": Value::Null});
+    }
+    pub fn set_pawnio(&self, state: &str) {
+        self.status_report.lock().unwrap()["pawnio"] = json!(state);
+    }
+    /// Make `status` fail with this error (`Command{error:"refused"}` is a bridge too old for the command).
+    pub fn set_status_error(&self, e: Option<BridgeError>) {
+        *self.status_error.lock().unwrap() = e;
+    }
+    /// Pretend the supervisor restarted the bridge this long ago.
+    pub fn set_restarted_ago(&self, ago: Option<Duration>) {
+        *self.restarted_ago.lock().unwrap() = ago;
     }
 }
 
@@ -93,10 +127,28 @@ impl HwBridge for FakeBridge {
             return Err(BridgeError::Down);
         }
         let n = self.n.fetch_add(1, Ordering::SeqCst);
+        if cmd == BridgeCmd::Status {
+            if let Some(e) = self.status_error.lock().unwrap().clone() {
+                return Err(e);
+            }
+            return Ok(self.status_report.lock().unwrap().clone());
+        }
         fake_bridge_answer(cmd.wire(), n).map_err(|(error, status)| BridgeError::Command { error, status })
     }
     fn status(&self) -> BridgeStatus {
         if self.down.load(Ordering::SeqCst) { BridgeStatus::Down } else { BridgeStatus::Up }
+    }
+    fn health(&self) -> BridgeHealth {
+        let ago = *self.restarted_ago.lock().unwrap();
+        BridgeHealth {
+            status: self.status(),
+            gave_up: self.down.load(Ordering::SeqCst),
+            restarts: u32::from(ago.is_some()),
+            restarted_ago: ago,
+            restarted_at: ago.map(|_| "2026-12-01T09:41:07+07:00".to_string()),
+            last_failure: if self.down.load(Ordering::SeqCst) { Some("fake bridge set down".into()) } else { None },
+            ever_started: true,
+        }
     }
 }
 
@@ -193,6 +245,9 @@ impl EventSource for FakeEventSource {
     fn subscribe(&self, sink: EventSink) {
         *self.sink.lock().unwrap() = Some(sink);
     }
+    fn health(&self) -> EventsHealth {
+        EventsHealth::Watching { error: None }
+    }
 }
 
 // ====================================================================================================
@@ -250,8 +305,17 @@ fn fake_builtin_tests() -> Vec<TestDef> {
             kind: "builtin".into(),
             params: json!({"rounds": {"type": "int", "default": 4, "min": 1, "max": 48}, "cores": {"type": "int_list", "default": "all"}}),
             destructive: false,
+            group: None,
         },
-        TestDef { id: "idle-transition".into(), name: "Idle transition".into(), kind: "builtin".into(), params: json!({}), destructive: false },
+        TestDef { id: "idle-transition".into(), name: "Idle transition".into(), kind: "builtin".into(), params: json!({}), destructive: false, group: None },
+        TestDef {
+            id: "probe".into(),
+            name: "Core probe".into(),
+            kind: "builtin".into(),
+            params: json!({"seconds_per_core": {"type": "int", "default": 15, "min": 8, "max": 60}, "cores": {"type": "int_list", "default": "all"}, "load": {"type": "choice", "options": ["spin", "heavy", "low"], "default": "spin"}, "low_cap_pct": {"type": "int", "default": 50, "min": 20, "max": 90}}),
+            destructive: false,
+            group: None,
+        },
     ]
 }
 
@@ -261,6 +325,8 @@ struct FakeRunnerState {
     recipes: Vec<Recipe>,
     started: Vec<StartRequest>,
     next: u64,
+    /// The profile each run was started with (the fake probe result names it).
+    profiles: HashMap<String, Option<String>>,
 }
 
 /// Runs "tests" that only change state. With `auto_finish` a run passes by itself after that long; without it a run
@@ -274,7 +340,7 @@ impl FakeBenchRunner {
     pub fn new(auto_finish: Option<Duration>) -> Self {
         let recipe: Recipe = serde_json::from_str(FIX_RECIPE).expect("recipe fixture");
         FakeBenchRunner {
-            st: Arc::new(Mutex::new(FakeRunnerState { sink: None, runs: HashMap::new(), recipes: vec![recipe], started: vec![], next: 1 })),
+            st: Arc::new(Mutex::new(FakeRunnerState { sink: None, runs: HashMap::new(), recipes: vec![recipe], started: vec![], next: 1, profiles: HashMap::new() })),
             auto_finish,
         }
     }
@@ -296,13 +362,16 @@ impl FakeBenchRunner {
     }
 
     fn end(st: &Arc<Mutex<FakeRunnerState>>, run_id: &str, state: RunState) {
-        let cur = st.lock().unwrap().runs.get(run_id).cloned();
+        let (cur, profile) = {
+            let g = st.lock().unwrap();
+            (g.runs.get(run_id).cloned(), g.profiles.get(run_id).cloned().flatten())
+        };
         if let Some(mut p) = cur {
             if p.state == RunState::Running {
                 p.state = state;
                 p.pct = if state == RunState::Passed { 100.0 } else { p.pct };
                 p.ended = Some(crate::util::now_ts());
-                p.result = Some(json!({"fake": true}));
+                p.result = Some(if p.test == "probe" && state == RunState::Passed { fake_probe_result(profile) } else { json!({"fake": true}) });
                 Self::emit(st, p);
             }
         }
@@ -337,6 +406,7 @@ impl BenchRunner for FakeBenchRunner {
             let id = format!("fake-run-{}", g.next);
             g.next += 1;
             g.started.push(req.clone());
+            g.profiles.insert(id.clone(), req.profile.clone());
             id
         };
         Self::emit(
@@ -371,6 +441,15 @@ impl BenchRunner for FakeBenchRunner {
     fn set_progress_sink(&self, sink: ProgressSink) {
         self.st.lock().unwrap().sink = Some(sink);
     }
+}
+
+/// What a passed fake probe reports: the 16-core example of `fixtures/json/probe_result.json`, on the profile the run was started with.
+pub fn fake_probe_result(profile: Option<String>) -> Value {
+    let mut v: Value = serde_json::from_str(FIX_PROBE).expect("probe fixture");
+    if let Some(p) = profile {
+        v["profile"] = json!(p);
+    }
+    v
 }
 
 /// All-fake backend set (in-process bridge).
@@ -423,6 +502,23 @@ mod tests {
         assert_eq!(seen.lock().unwrap().last().unwrap().state, RunState::Stopped);
         assert!(r.stop("nope").is_err());
         assert!(r.start(&StartRequest { test: "nope".into(), params: json!({}), profile: None, recipe: None }).is_err());
+    }
+
+    #[test]
+    fn fake_probe_passes_with_the_fixture_numbers_on_the_started_profile() {
+        let r = FakeBenchRunner::new(None);
+        let seen: Arc<Mutex<Vec<RunProgress>>> = Arc::new(Mutex::new(vec![]));
+        let s2 = seen.clone();
+        r.set_progress_sink(Arc::new(move |p| s2.lock().unwrap().push(p)));
+        let id = r.start(&StartRequest { test: "probe".into(), params: json!({}), profile: Some("C9".into()), recipe: None }).unwrap();
+        r.finish(&id, RunState::Passed);
+        let done = seen.lock().unwrap().last().unwrap().clone();
+        let probe: cb_types::ProbeResult = serde_json::from_value(done.result.unwrap()).unwrap();
+        assert_eq!((probe.profile.as_str(), probe.cores.len(), probe.secs_per_core), ("C9", 16, 15));
+        // a stopped fake probe has no numbers
+        let id = r.start(&StartRequest { test: "probe".into(), params: json!({}), profile: None, recipe: None }).unwrap();
+        r.stop(&id).unwrap();
+        assert_eq!(seen.lock().unwrap().last().unwrap().result, Some(json!({"fake": true})));
     }
 
     #[test]

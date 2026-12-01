@@ -1,0 +1,57 @@
+[
+ {
+  "id": "catch",
+  "name": "Catch test",
+  "kind": "builtin",
+  "group": "quick",
+  "params": {
+   "rounds": {"type": "int", "default": 4, "min": 1, "max": 48},
+   "cores": {"type": "int_list", "default": "all"},
+   "stop_on_whea": {"type": "bool", "default": false}
+  },
+  "destructive": false
+ },
+ {
+  "id": "soak_light",
+  "name": "Overnight light soak",
+  "kind": "builtin",
+  "group": "soak",
+  "params": {
+   "until": {"type": "time", "format": "HH:MM", "optional": true},
+   "hours": {"type": "int", "default": 6, "min": 1, "max": 16},
+   "catch_rounds": {"type": "int", "default": 2, "min": 1, "max": 8},
+   "idle_min": {"type": "int", "default": 40, "min": 5, "max": 120},
+   "cores": {"type": "int_list", "default": "all"},
+   "stop_on_whea": {"type": "bool", "default": false}
+  },
+  "destructive": false
+ },
+ {
+  "id": "soak_idle",
+  "name": "Overnight idle-transition soak",
+  "kind": "builtin",
+  "group": "soak",
+  "params": {
+   "until": {"type": "time", "format": "HH:MM", "optional": true},
+   "hours": {"type": "int", "default": 6, "min": 1, "max": 16},
+   "rounds": {"type": "int", "default": 1, "min": 1, "max": 8},
+   "idle_min": {"type": "int", "default": 20, "min": 5, "max": 120},
+   "cores": {"type": "int_list", "default": "all"},
+   "stop_on_whea": {"type": "bool", "default": false}
+  },
+  "destructive": false
+ },
+ {
+  "id": "soak_heavy",
+  "name": "Overnight heavy soak",
+  "kind": "builtin",
+  "group": "soak",
+  "params": {
+   "recipe": {"type": "recipe"},
+   "until": {"type": "time", "format": "HH:MM", "optional": true},
+   "hours": {"type": "int", "default": 6, "min": 1, "max": 16},
+   "stop_on_whea": {"type": "bool", "default": false}
+  },
+  "destructive": false
+ }
+]

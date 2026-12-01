@@ -13,6 +13,22 @@
 //! Lines end in CRLF (as the PowerShell tool wrote them). A log with no DONE line was cut short: the last step line
 //! is the thing that was running. New lines this crate adds (`STOPPED`, `ABORT`) never contain " DONE ", so a reader
 //! that only looks for DONE still reports them as not finished cleanly.
+//!
+//! Overnight soaks (`soak_light`, `soak_idle`, `soak_heavy`) write the same lines with a `cycle=N` after the phase, and name the
+//! plain idle gap `phase=idle`, so a freeze in the gap reads "idle cycle=3":
+//!
+//! ```text
+//! 03:07:11.250 START test=soak_light profile=C10 cores=8,9,... rounds=2 sensors=True hours=5.9 idle_min=40
+//! 03:07:12.300 PHASE cycle=1 catch start
+//! 03:07:12.301 round=1 core=8 phase=full cycle=1 sec=1 vid=1.2 eff=5400 tctl=51.2 vdd=1.1
+//! 03:27:40.100 PHASE cycle=1 idle start 40 min
+//! 03:27:41.000 phase=idle cycle=1 sec=1 tctl=44.1 vdd=0.9 ccd0=41.5 ccd1=39 dimm.A2=36.5   (then one line every 10 s)
+//! 04:07:41.000 PHASE cycle=1 done
+//! ```
+//!
+//! The idle line is the soak's heartbeat: besides Tctl and Vcore it carries `ccd<k>=` for every CCD temperature and `dimm.<slot>=` for every
+//! DIMM temperature the machine has (nothing when it has none), so the summary of a soak a freeze cut short still knows its CCD and DIMM
+//! peaks ([`SoakDigest`]). A `soak_heavy` run writes the same columns on its `phase=heavy` heartbeat. The per-second load lines keep Tctl only.
 
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
@@ -78,6 +94,8 @@ pub struct Step {
     pub round: Option<u32>,
     pub core: Option<u32>,
     pub phase: String,
+    /// Soak cycle (`cycle=N` after the phase); `None` in every other test.
+    pub cycle: Option<u32>,
     pub sec: u32,
     /// Everything else on the line: vid, eff, tctl, vdd, errs ...
     pub fields: BTreeMap<String, String>,
@@ -85,7 +103,7 @@ pub struct Step {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Entry {
-    Start { test: String, profile: Option<String>, cores: Vec<u32>, rounds: Option<u32>, sensors: Option<bool> },
+    Start { test: String, profile: Option<String>, cores: Vec<u32>, rounds: Option<u32>, sensors: Option<bool>, extra: BTreeMap<String, String> },
     Step(Step),
     RoundComplete { round: u32 },
     Done { text: String },
@@ -122,14 +140,13 @@ pub fn parse_line(raw: &str) -> Option<Line> {
     let time = raw[..12].to_string();
     let rest = raw[13..].trim();
     let entry = if rest.starts_with("START") {
-        let kv = key_values(rest);
-        Entry::Start {
-            test: kv.get("test").cloned().unwrap_or_else(|| "catch".into()),
-            profile: kv.get("profile").cloned(),
-            cores: kv.get("cores").map(|c| c.split(',').filter_map(|x| x.parse().ok()).collect()).unwrap_or_default(),
-            rounds: kv.get("rounds").and_then(|r| r.parse().ok()),
-            sensors: kv.get("sensors").map(|s| s.eq_ignore_ascii_case("true")),
-        }
+        let mut kv = key_values(rest);
+        let test = kv.remove("test").unwrap_or_else(|| "catch".into());
+        let profile = kv.remove("profile");
+        let cores = kv.remove("cores").map(|c| c.split(',').filter_map(|x| x.parse().ok()).collect()).unwrap_or_default();
+        let rounds = kv.remove("rounds").and_then(|r| r.parse().ok());
+        let sensors = kv.remove("sensors").map(|s| s.eq_ignore_ascii_case("true"));
+        Entry::Start { test, profile, cores, rounds, sensors, extra: kv }
     } else if rest.starts_with("DONE") {
         Entry::Done { text: rest.to_string() }
     } else if rest.starts_with("STOPPED") {
@@ -141,7 +158,7 @@ pub fn parse_line(raw: &str) -> Option<Line> {
             Ok(round) => Entry::RoundComplete { round },
             Err(_) => Entry::Note { text: rest.to_string() },
         }
-    } else if rest.starts_with("round=") || rest.starts_with("phase=") {
+    } else if rest.starts_with("round=") || rest.starts_with("core=") || rest.starts_with("phase=") || rest.starts_with("cycle=") {
         let mut kv = key_values(rest);
         let phase = kv.remove("phase");
         let sec = kv.remove("sec").and_then(|s| s.parse().ok());
@@ -149,6 +166,7 @@ pub fn parse_line(raw: &str) -> Option<Line> {
             (Some(phase), Some(sec)) => Entry::Step(Step {
                 round: kv.remove("round").and_then(|v| v.parse().ok()),
                 core: kv.remove("core").and_then(|v| v.parse().ok()),
+                cycle: kv.remove("cycle").and_then(|v| v.parse().ok()),
                 phase,
                 sec,
                 fields: kv.into_iter().filter(|(_, v)| !v.is_empty()).collect(),
@@ -293,6 +311,74 @@ impl CrumbLog {
     }
 }
 
+/// What a soak's crumb log says about the run: the numbers the summary of a run a freeze cut short is made from.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SoakDigest {
+    /// Highest `cycle=N` seen on a step or marker line.
+    pub max_cycle: u32,
+    /// `PHASE cycle=N done` lines.
+    pub cycles_complete: u32,
+    /// `WHEA ...` lines (the runner logs one per event it saw).
+    pub whea_total: u32,
+    pub whea_by_core: BTreeMap<u32, u32>,
+    /// Highest `tctl=` on a step line.
+    pub tctl_peak: Option<f64>,
+    /// Highest `ccd<k>=` per CCD (the key is `k`) on the heartbeat lines that carry it; empty on a log from before they did.
+    pub ccd_peaks: BTreeMap<String, f64>,
+    /// Highest `dimm.<slot>=` per DIMM slot (the key is the slot, `A2`); empty on a machine without DIMM sensors.
+    pub dimm_peaks: BTreeMap<String, f64>,
+    /// `hours=` of the START line: the planned length.
+    pub planned_hours: Option<f64>,
+}
+
+impl CrumbLog {
+    /// Read the soak facts out of the log: cycles, WHEA lines, peak Tctl, planned length.
+    pub fn soak_digest(&self) -> SoakDigest {
+        let mut d = SoakDigest::default();
+        for l in &self.lines {
+            match &l.entry {
+                Entry::Start { extra, .. } => d.planned_hours = extra.get("hours").and_then(|h| h.parse().ok()),
+                Entry::Step(st) => {
+                    if let Some(c) = st.cycle {
+                        d.max_cycle = d.max_cycle.max(c);
+                    }
+                    if let Some(t) = st.fields.get("tctl").and_then(|t| t.parse::<f64>().ok()) {
+                        d.tctl_peak = Some(d.tctl_peak.map_or(t, |p| p.max(t)));
+                    }
+                    for (key, val) in &st.fields {
+                        let Some(v) = val.parse::<f64>().ok().filter(|v| v.is_finite()) else { continue };
+                        let peaks = if key.strip_prefix("ccd").is_some_and(|k| !k.is_empty() && k.bytes().all(|c| c.is_ascii_digit())) {
+                            Some((&mut d.ccd_peaks, &key[3..]))
+                        } else {
+                            key.strip_prefix("dimm.").filter(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_alphanumeric())).map(|slot| (&mut d.dimm_peaks, slot))
+                        };
+                        if let Some((map, k)) = peaks {
+                            let e = map.entry(k.to_string()).or_insert(v);
+                            *e = e.max(v);
+                        }
+                    }
+                }
+                Entry::Note { text } => {
+                    if let Some(rest) = text.strip_prefix("PHASE cycle=") {
+                        let n: u32 = rest.split_whitespace().next().and_then(|x| x.parse().ok()).unwrap_or(0);
+                        d.max_cycle = d.max_cycle.max(n);
+                        if rest.trim_end().ends_with(" done") {
+                            d.cycles_complete += 1;
+                        }
+                    } else if text.starts_with("WHEA ") {
+                        d.whea_total += 1;
+                        if let Some(c) = key_values(text).get("core").and_then(|c| c.parse::<u32>().ok()) {
+                            *d.whea_by_core.entry(c).or_insert(0) += 1;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        d
+    }
+}
+
 impl Summary {
     /// "Passed" in the old sense: ran to the DONE line.
     pub fn finished_cleanly(&self) -> bool {
@@ -365,6 +451,19 @@ mod tests {
     }
 
     #[test]
+    fn parses_a_step_line_of_a_test_without_rounds() {
+        // the core probe has a core and no round: its step lines start with `core=`, and must be steps (a freeze names the core by them)
+        let l = parse_line("12:00:01.500 core=9 phase=load sec=7 vid=1.3 eff=5612 tctl=71.2 vdd=1.284\r\n").unwrap();
+        let Entry::Step(s) = l.entry else { panic!("{:?}", l.entry) };
+        assert_eq!((s.round, s.core, s.phase.as_str(), s.sec), (None, Some(9), "load", 7));
+        assert_eq!(s.fields["eff"], "5612");
+        let l = parse_line("12:00:01.500 core=9 phase=rest sec=1\r\n").unwrap();
+        assert!(matches!(l.entry, Entry::Step(s) if s.core == Some(9) && s.phase == "rest"));
+        // a `core=` line that is not a step stays a note
+        assert!(matches!(parse_line("12:00:01.500 core=9 complete").unwrap().entry, Entry::Note { .. }));
+    }
+
+    #[test]
     fn parses_start_done_round_complete() {
         let l = parse_line("20:21:44.194 START profile=C9 cores=8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7 rounds=12 sensors=True").unwrap();
         assert_eq!(
@@ -374,7 +473,8 @@ mod tests {
                 profile: Some("C9".into()),
                 cores: vec![8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7],
                 rounds: Some(12),
-                sensors: Some(true)
+                sensors: Some(true),
+                extra: BTreeMap::new()
             }
         );
         assert!(matches!(parse_line("22:18:48.164 round=12 complete").unwrap().entry, Entry::RoundComplete { round: 12 }));
@@ -474,6 +574,70 @@ mod tests {
         let rep = report(dir.path(), 3).unwrap();
         assert!(rep[0].summary.finished_cleanly());
         assert!(rep[0].last_lines.is_empty());
+    }
+
+    #[test]
+    fn soak_lines_carry_the_cycle_and_the_idle_gap_reads_idle_cycle_n() {
+        let l = parse_line("03:27:41.000 phase=idle cycle=3 sec=11 tctl=44.1 vdd=0.9\r\n").unwrap();
+        let Entry::Step(s) = l.entry else { panic!("{:?}", l.entry) };
+        assert_eq!((s.round, s.core, s.phase.as_str(), s.cycle, s.sec), (None, None, "idle", Some(3), 11));
+        assert_eq!(s.fields["tctl"], "44.1");
+        let raw = "03:27:41.000 phase=idle cycle=3 sec=11 tctl=44.1";
+        assert!(raw.contains("idle cycle=3"), "the line names the idle gap and its cycle");
+        let l = parse_line("03:07:12.301 round=1 core=8 phase=full cycle=1 sec=1 vid=1.2 tctl=51.2").unwrap();
+        let Entry::Step(s) = l.entry else { panic!() };
+        assert_eq!((s.round, s.core, s.phase.as_str(), s.cycle), (Some(1), Some(8), "full", Some(1)));
+        // a step of any other test has no cycle
+        let l = parse_line("12:00:01.500 round=1 core=9 phase=full sec=7").unwrap();
+        assert!(matches!(l.entry, Entry::Step(ref s) if s.cycle.is_none()));
+        // markers that start with `cycle=` are notes, not steps (no phase, no sec)
+        assert!(matches!(parse_line("03:27:41.000 cycle=3 round=2 complete").unwrap().entry, Entry::Note { .. }));
+        // the START line keeps the soak's own keys
+        let l = parse_line("03:07:11.250 START test=soak_light profile=C10 cores=8,9 rounds=2 sensors=True hours=5.9 idle_min=40").unwrap();
+        let Entry::Start { test, extra, .. } = l.entry else { panic!() };
+        assert_eq!(test, "soak_light");
+        assert_eq!((extra["hours"].as_str(), extra["idle_min"].as_str()), ("5.9", "40"));
+    }
+
+    #[test]
+    fn a_soak_log_that_a_freeze_cut_short_is_digested() {
+        let t = "03:07:11.250 START test=soak_light profile=C10 cores=8,9 rounds=1 sensors=True hours=5.9 idle_min=40\r\n\
+03:07:12.300 PHASE cycle=1 catch start\r\n\
+03:07:12.301 round=1 core=8 phase=full cycle=1 sec=1 tctl=61.5\r\n\
+03:07:50.000 WHEA Corrected machine check (WHEA 47) core=8 bank=0 status=0x1\r\n\
+03:08:00.000 PHASE cycle=1 idle start 40 min\r\n\
+03:08:01.000 phase=idle cycle=1 sec=1 tctl=44.1\r\n\
+03:48:00.000 PHASE cycle=1 done\r\n\
+03:48:01.000 PHASE cycle=2 catch start\r\n\
+03:48:02.000 round=1 core=9 phase=burst cycle=2 sec=4 tctl=70.25\r\n\
+03:48:30.000 phase=idle cycle=2 sec=21 tctl=40\r\n\
+03:48:3";
+        let log = CrumbLog::parse(t);
+        assert_eq!(log.unparsed, 1, "the torn last line");
+        let d = log.soak_digest();
+        assert_eq!((d.max_cycle, d.cycles_complete, d.whea_total), (2, 1, 1));
+        assert_eq!(d.whea_by_core.get(&8), Some(&1));
+        assert_eq!((d.tctl_peak, d.planned_hours), (Some(70.25), Some(5.9)));
+        let s = log.summary();
+        assert_eq!(s.outcome, Outcome::Interrupted);
+        let last = s.last_step.unwrap();
+        assert_eq!((last.phase.as_str(), last.cycle, last.sec), ("idle", Some(2), 21));
+    }
+
+    #[test]
+    fn the_heartbeats_ccd_and_dimm_columns_become_per_sensor_peaks() {
+        let t = "03:07:11.250 START test=soak_idle profile=C10 cores=8 rounds=1 sensors=True hours=6 idle_min=20\r\n\
+03:07:12.301 phase=idle cycle=1 sec=1 tctl=44.1 vdd=0.9 ccd0=41.5 ccd1=39 dimm.A2=36.5 dimm.B2=37\r\n\
+03:07:22.301 phase=idle cycle=1 sec=11 tctl=46.3 vdd=0.9 ccd0=48.2 ccd1=45.8 dimm.A2=38.5 dimm.B2=36\r\n\
+03:07:32.301 phase=idle cycle=1 sec=21 tctl=40 vdd=0.9 ccd0=39.5 ccd1=nan dimm.A2=x dimm..=9 ccdx=70 ccd=70 dimm.=1\r\n\
+03:07:42.301 phase=idle cycle=1 sec=31 tctl=40 ccd10=61.25 ccd0=40 ccd1=4";
+        let d = CrumbLog::parse(t).soak_digest();
+        assert_eq!(d.ccd_peaks.iter().map(|(k, v)| (k.as_str(), *v)).collect::<Vec<_>>(), vec![("0", 48.2), ("1", 45.8), ("10", 61.25)]);
+        assert_eq!(d.dimm_peaks.iter().map(|(k, v)| (k.as_str(), *v)).collect::<Vec<_>>(), vec![("A2", 38.5), ("B2", 37.0)]);
+        assert_eq!(d.tctl_peak, Some(46.3));
+        // an older log has no such columns: the maps stay empty
+        let old = CrumbLog::parse("03:08:01.000 phase=idle cycle=1 sec=1 tctl=44.1\r\n").soak_digest();
+        assert!(old.ccd_peaks.is_empty() && old.dimm_peaks.is_empty());
     }
 
     #[test]

@@ -50,7 +50,7 @@ impl EventSource for Scripted {
 }
 
 fn reading(id: &str, unit: &str, value: f64, core: Option<u32>) -> Reading {
-    Reading { id: id.into(), label: id.into(), group: "g".into(), unit: unit.into(), value, core }
+    Reading { id: id.into(), label: id.into(), group: "g".into(), unit: unit.into(), value, core, device: None, integrated: None, source: None }
 }
 
 /// What the poller would hold on a loaded 16-core part: Tctl, per-core effective clock and per-core VID.
@@ -356,7 +356,7 @@ fn a_recipe_is_stored_listed_and_found_by_id() {
     assert!(r.data.join("recipes").join(format!("{}.json", rec.id)).is_file());
     assert!(r.data.join("recipes").join(format!("{}.approval.json", rec.id)).is_file());
     let t = r.bench.tests().unwrap();
-    assert_eq!(t.builtin.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(), ["catch", "screen", "idle", "vmap"]);
+    assert_eq!(t.builtin.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(), ["catch", "screen", "idle", "vmap", "probe", "soak_light", "soak_idle", "soak_heavy"]);
     assert_eq!(t.recipes.len(), 1);
     let found = r.bench.recipe(&rec.id).unwrap().expect("stored");
     assert_eq!(found.launch.cwd, rec.launch.cwd);

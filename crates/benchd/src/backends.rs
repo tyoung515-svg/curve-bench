@@ -18,6 +18,7 @@ use cb_types::{BiosTune, BoardInfo, Event, LedgerRow, Recipe, RunProgress, Snaps
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::mpsc;
 
 // ====================================================================================================
@@ -34,6 +35,8 @@ pub enum BridgeCmd {
     CoRead,
     PboRead,
     ShaperRead,
+    /// PawnIO state and HWiNFO's shared memory, for the status lamps (no hardware access in the bridge).
+    Status,
 }
 
 impl BridgeCmd {
@@ -45,6 +48,7 @@ impl BridgeCmd {
             BridgeCmd::CoRead => "co_read",
             BridgeCmd::PboRead => "pbo_read",
             BridgeCmd::ShaperRead => "shaper_read",
+            BridgeCmd::Status => "status",
         }
     }
     /// `None` for anything off the allowlist (including `quit`, which is internal).
@@ -56,6 +60,7 @@ impl BridgeCmd {
             "co_read" => BridgeCmd::CoRead,
             "pbo_read" => BridgeCmd::PboRead,
             "shaper_read" => BridgeCmd::ShaperRead,
+            "status" => BridgeCmd::Status,
             _ => return None,
         })
     }
@@ -130,11 +135,40 @@ pub enum BridgeNotice {
     Down(String),
 }
 
+/// How the supervisor sees the bridge process, for the `bridge` status lamp.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BridgeHealth {
+    pub status: BridgeStatus,
+    /// The restart budget is used up: the bridge stays down until benchd restarts.
+    pub gave_up: bool,
+    /// How often a process was started again after a death, since benchd started.
+    pub restarts: u32,
+    /// Time since the last such restart; `None` when it never restarted.
+    pub restarted_ago: Option<Duration>,
+    /// When the last restart happened (RFC 3339).
+    pub restarted_at: Option<String>,
+    /// Why the process last died or could not be started.
+    pub last_failure: Option<String>,
+    /// A process has answered the handshake at least once.
+    pub ever_started: bool,
+}
+
+impl BridgeHealth {
+    /// What a bridge that only knows its up/down flag can say.
+    pub fn from_status(status: BridgeStatus) -> Self {
+        BridgeHealth { status, gave_up: false, restarts: 0, restarted_ago: None, restarted_at: None, last_failure: None, ever_started: status == BridgeStatus::Up }
+    }
+}
+
 #[async_trait]
 pub trait HwBridge: Send + Sync {
     /// Run one read command. Returns the bridge's `result` value.
     async fn call(&self, cmd: BridgeCmd, args: Value) -> Result<Value, BridgeError>;
     fn status(&self) -> BridgeStatus;
+    /// Restart accounting for the status lamp. The default knows only up or down.
+    fn health(&self) -> BridgeHealth {
+        BridgeHealth::from_status(self.status())
+    }
     /// Stop the bridge cleanly (`quit`, then kill after a grace period).
     async fn shutdown(&self) {}
     /// Hand over the notice channel (once). Fakes return `None`.
@@ -239,6 +273,35 @@ pub trait BiosReader: Send + Sync {
         let _ = cores;
         self.read()
     }
+    /// What the BIOS lamp shows. The default is derived from [`BiosReader::caps`] (no layout = nothing was tried).
+    fn health(&self) -> BiosHealth {
+        let c = self.caps();
+        // a reader that cannot say (the fakes) decodes the whole tune, Shaper included, whenever it has a layout and can read
+        let shaper = c.ifr_layout.is_some() && c.nvram_read;
+        BiosHealth {
+            nvram_readable: if c.ifr_layout.is_some() || c.nvram_read { Some(c.nvram_read) } else { None },
+            layout: c.ifr_layout,
+            bios_version: self.board().map(|b| b.bios_version),
+            problem: None,
+            shaper,
+        }
+    }
+}
+
+/// The BIOS reader as the status lamp sees it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BiosHealth {
+    /// The layout chosen for this board and BIOS (`asus-ocmr/1804`); `None` = no layout for it.
+    pub layout: Option<String>,
+    /// Whether the settings variable can be read: `Some` after a read was tried, `None` = not tried.
+    pub nvram_readable: Option<bool>,
+    /// This BIOS's version text, for the message.
+    pub bios_version: Option<String>,
+    /// Why the read failed (or why there is no layout), when known.
+    pub problem: Option<String>,
+    /// The matched layout decodes the Curve Shaper grid and the settings variable is readable, so `tune.bios` carries the Shaper
+    /// (the SMU lamp counts that as "Shaper from BIOS" when the SMU cannot read it).
+    pub shaper: bool,
 }
 
 // ====================================================================================================
@@ -262,10 +325,25 @@ pub struct EventQuery {
 
 pub type EventSink = Arc<dyn Fn(Event) + Send + Sync>;
 
+/// The live event watch as the status lamp sees it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum EventsHealth {
+    /// There is no live watch in this build or on this OS (never a fault).
+    Unsupported(String),
+    /// The watch could not start (the event log did not open): no live events will arrive.
+    Stopped(String),
+    /// The watch is running. `error`: the last live read failed and has not recovered yet (it retries by itself).
+    Watching { error: Option<String> },
+}
+
 pub trait EventSource: Send + Sync {
     fn list(&self, q: &EventQuery) -> Result<Vec<Event>, BackendError>;
     /// Register the (single) sink for live events. Called once by benchd at start.
     fn subscribe(&self, sink: EventSink);
+    /// State of the live watch. The default claims nothing.
+    fn health(&self) -> EventsHealth {
+        EventsHealth::Unsupported("this event source does not report its state".into())
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -343,6 +421,12 @@ pub trait BenchRunner: Send + Sync {
     fn recover_interrupted(&self) -> Vec<RecoveredRun> {
         Vec::new()
     }
+    /// How many CCDs the CPU has (`system.info` `cpu.ccds`), told to the runner whenever benchd learns it from the bridge. The core
+    /// probe needs it to pick each core's own CCD temperature; until it is told, the runner treats it as unknown. Runners that do not
+    /// care keep this default.
+    fn set_cpu_ccds(&self, ccds: u32) {
+        let _ = ccds;
+    }
 }
 
 // ====================================================================================================
@@ -383,6 +467,9 @@ impl BiosReader for Unavailable {
 impl EventSource for Unavailable {
     fn list(&self, _q: &EventQuery) -> Result<Vec<Event>, BackendError> { Err(self.err()) }
     fn subscribe(&self, _sink: EventSink) {}
+    fn health(&self) -> EventsHealth {
+        EventsHealth::Unsupported(if self.broken { self.what.clone() } else { format!("{} is not linked into this benchd build", self.what) })
+    }
 }
 
 impl Ledger for Unavailable {
@@ -428,7 +515,7 @@ mod tests {
 
     #[test]
     fn bridge_cmd_roundtrip_and_refusals() {
-        for c in [BridgeCmd::Hello, BridgeCmd::Probe, BridgeCmd::Sensors, BridgeCmd::CoRead, BridgeCmd::PboRead, BridgeCmd::ShaperRead] {
+        for c in [BridgeCmd::Hello, BridgeCmd::Probe, BridgeCmd::Sensors, BridgeCmd::CoRead, BridgeCmd::PboRead, BridgeCmd::ShaperRead, BridgeCmd::Status] {
             assert_eq!(BridgeCmd::parse(c.wire()), Some(c));
             assert!(crate::limits::bridge_cmd_allowed(c.wire()));
         }

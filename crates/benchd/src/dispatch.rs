@@ -61,6 +61,12 @@ pub async fn dispatch(d: &Arc<Daemon>, s: &Arc<Session>, method: &str, params: V
         "bench.recipe_save" => recipe_save(d, &params).await,
         "ledger.query" => ledger_query(d, &params).await,
         "ledger.append" => ledger_append(d, &params).await,
+        "status.get" => status_get(d, &params).await,
+        "gpu.memory" => gpu_memory(d).await,
+        "status.subscribe" => {
+            s.subscribe_status();
+            Ok(json!({ "ok": true }))
+        }
         // classify_method says Served only for names handled above.
         other => Err(RpcFail::internal(format!("method {other} is served but has no handler"))),
     }
@@ -68,6 +74,36 @@ pub async fn dispatch(d: &Arc<Daemon>, s: &Arc<Session>, method: &str, params: V
 
 fn to_json<T: serde::Serialize>(v: &T) -> RpcResult {
     serde_json::to_value(v).map_err(|e| RpcFail::internal(format!("cannot serialize result: {e}")))
+}
+
+// ---------- status ----------
+
+#[derive(Deserialize, Default)]
+struct StatusParams {
+    #[serde(default)]
+    refresh: bool,
+}
+
+/// The connection lamps. `refresh: true` checks everything now (the app's "check again"); otherwise the last check answers, and the
+/// very first call (before the background check has run) does one.
+async fn status_get(d: &Arc<Daemon>, params: &Value) -> RpcResult {
+    let p: StatusParams = parse_params(params)?;
+    let components = if p.refresh || d.status.is_empty() { d.refresh_status().await } else { d.status.get() };
+    to_json(&cb_types::StatusResult { components })
+}
+
+// ---------- gpu.memory ----------
+
+/// Per-adapter and per-process GPU memory from the Windows counters, matched to the `gpu.<i>` sensors by the latest snapshot. Read only; the
+/// counters are read at most every 5 s however many clients ask, and only when one asks.
+async fn gpu_memory(d: &Arc<Daemon>) -> RpcResult {
+    let sample = d.gpu_mem.sample().await.unwrap_or_default();
+    // the snapshot only names the GPUs; a bridge that is down just leaves every adapter unmatched
+    let gpus = match d.sensors.snapshot(Duration::from_secs(5)).await {
+        Ok(snap) => crate::gpumem::gpus_from_snapshot(&snap),
+        Err(_) => Vec::new(),
+    };
+    to_json(&crate::gpumem::assemble(&sample, &gpus, crate::util::now_ts()))
 }
 
 // ---------- sensors ----------
@@ -227,6 +263,9 @@ struct RunParams {
     profile: Option<String>,
 }
 
+/// How long `bench.run` waits for the `tune.live` snapshot it writes into the run row.
+const LIVE_TUNE_AT_RUN_SECS: u64 = 4;
+
 async fn bench_run(d: &Arc<Daemon>, params: &Value) -> RpcResult {
     let p: RunParams = parse_params(params)?;
     let runner = d.backends.bench.clone();
@@ -237,8 +276,18 @@ async fn bench_run(d: &Arc<Daemon>, params: &Value) -> RpcResult {
     let is_builtin = tests.builtin.iter().any(|t| t.id == p.test);
 
     // External recipes: approved, structurally valid, and unchanged since approval. The recipe benchd verified is the one it hands over.
-    let (recipe, max_secs) = if is_builtin {
-        (None, limits::BUILTIN_RUN_CAP_MIN * 60)
+    let (recipe, max_secs) = if is_builtin && p.test == "soak_heavy" {
+        // The heavy soak launches an external recipe over and over: the same approval and hash check as any recipe launch, made here
+        // on the recipe it names, and the verified recipe is what the runner is handed.
+        let id = p.params.get("recipe").and_then(|v| v.as_str()).map(str::to_string).ok_or_else(|| RpcFail::invalid_params("soak_heavy needs params.recipe: the id of an approved recipe"))?;
+        let r = runner.clone();
+        let rid = id.clone();
+        let rec = blocking(move || r.recipe(&rid)).await?.map_err(RpcFail::from)?.ok_or_else(|| RpcFail::not_found(format!("no recipe named {id}")))?;
+        limits::validate_recipe(&rec)?;
+        d.approvals.check_for_launch(&rec)?;
+        (Some(rec), limits::builtin_cap_secs(&p.test))
+    } else if is_builtin {
+        (None, limits::builtin_cap_secs(&p.test))
     } else {
         let id = p.test.clone();
         let r = runner.clone();
@@ -249,8 +298,25 @@ async fn bench_run(d: &Arc<Daemon>, params: &Value) -> RpcResult {
         (Some(rec), secs)
     };
 
+    // The core probe picks each core's own CCD temperature, so the runner needs the CCD count. It is told when `system.info` is built (the
+    // app asks at start); make sure that has happened, but never hold the start up long for it.
+    if p.test == "probe" {
+        let _ = tokio::time::timeout(Duration::from_secs(3), d.system_info()).await;
+    }
+
     // One run at a time. Reserved before the runner is asked, so two requests cannot both start.
     let reservation = d.gate.reserve(&p.test, p.profile.clone(), Duration::from_secs(max_secs))?;
+    if let Some(rec) = &recipe {
+        d.gate.note_recipe(&reservation, &rec.id);
+    }
+    // What the chip runs right now (CO above all: Ryzen Master's Apply resends its own per-core CO, so the profile tag alone can be
+    // wrong). Read before the load starts; a read that fails or takes too long is recorded as such, never invented.
+    let live = match tokio::time::timeout(Duration::from_secs(LIVE_TUNE_AT_RUN_SECS), tune_live(d)).await {
+        Ok(Ok(v)) => v,
+        Ok(Err(e)) => json!({ "read_at": util::now_ts(), "co": null, "co_reason": format!("tune.live failed at run start: {}", e.message) }),
+        Err(_) => json!({ "read_at": util::now_ts(), "co": null, "co_reason": format!("tune.live took longer than {LIVE_TUNE_AT_RUN_SECS} s at run start") }),
+    };
+    d.gate.note_live(&reservation, live);
     let req = StartRequest { test: p.test.clone(), params: if p.params.is_null() { json!({}) } else { p.params.clone() }, profile: p.profile.clone(), recipe };
     let started = {
         let r = runner.clone();
@@ -302,7 +368,7 @@ async fn recipe_save(d: &Arc<Daemon>, params: &Value) -> RpcResult {
     let mut recipe = p.recipe;
     limits::validate_recipe(&recipe)?;
     // Editing a recipe while it runs would let the stored file drift from what is executing.
-    if d.gate.active().is_some_and(|a| a.test == recipe.id) {
+    if d.gate.active().is_some_and(|a| a.test == recipe.id || a.recipe.as_deref() == Some(recipe.id.as_str())) {
         return Err(RpcFail::busy(d.gate.active().and_then(|a| a.run_id).as_deref().unwrap_or("")));
     }
     recipe.approved_by = Some(by.clone());

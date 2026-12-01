@@ -1,17 +1,24 @@
 // Content of each Monitor tile. A row whose sensor is absent is simply not rendered: never a 0.
 
 import type { CSSProperties, ReactNode } from "react";
-import { epoch, fx, ghz, gib, shortTime } from "../lib/format";
+import { epoch, fx, ghz, gib, rateText, shortTime } from "../lib/format";
+import { freeText, USED_EXPLAINED, USED_LABEL, usedOfTotalText, vramOf } from "../lib/gpumem";
 import {
   ccdNumbers,
   clockGapPct,
   coreNumbers,
+  cpuLabel,
   dimmSlots,
-  driveNumbers,
+  diskList,
+  distinctNames,
+  driveList,
   fanKeys,
   fanName,
-  gpuNumbers,
+  gpuList,
   isStretching,
+  mainGpu,
+  sourceName,
+  sourceOf,
   statText,
   type Index,
 } from "../lib/sensors";
@@ -52,7 +59,7 @@ function Row({ ix, id, label, d, unit, div = 1 }: { ix: Index; id: string; label
   if (!r) return null;
   return (
     <div className="row">
-      <span>{label ?? r.label}</span>
+      <span title={label ?? r.label}>{label ?? r.label}</span>
       <span>
         <span className="mono">
           {fx(r.value / div, d)}
@@ -61,6 +68,18 @@ function Row({ ix, id, label, d, unit, div = 1 }: { ix: Index; id: string; label
         <MamInline id={id} d={d} div={div} />
       </span>
     </div>
+  );
+}
+
+/** The CPU name for the tile header: the helper's system.info, else the device name on a cpu reading. */
+export function CpuName({ ix }: { ix: Index }) {
+  const sys = useStore((s) => s.sysinfo.data?.cpu.name);
+  const name = cpuLabel(sys, ix);
+  if (!name) return null;
+  return (
+    <span className="tile-sub" title={sys || name}>
+      {name}
+    </span>
   );
 }
 
@@ -171,7 +190,14 @@ export function VoltTile({ ix }: { ix: Index }) {
       {rows.map(([id, name]) => (
         <div key={id} style={{ display: "flex", flexDirection: "column" }}>
           <div className="row">
-            <span>{ix[id].label || name}</span>
+            <span>
+              {ix[id].label || name}
+              {sourceName(ix[id].source) && (
+                <span className="src-tag" title="Where this number came from">
+                  {sourceName(ix[id].source)}
+                </span>
+              )}
+            </span>
             <span className="mono">{fx(ix[id].value, 3)} V</span>
           </div>
           <Mam id={id} d={3} style={{ textAlign: "right" }} />
@@ -249,8 +275,10 @@ export function CoresTile({ ix }: { ix: Index }) {
     const clk = ix[`cpu.core.${i}.clock`]?.value;
     const eff = ix[`cpu.core.${i}.eff_clock`]?.value;
     const use = ix[`cpu.core.${i}.usage`]?.value;
+    const useMin = ix[`cpu.core.${i}.usage_min`]?.value;
     const gap = clk !== undefined && eff !== undefined ? clockGapPct(clk, eff) : undefined;
-    const stretch = use !== undefined && gap !== undefined && isStretching(use, gap);
+    // judged only while BOTH threads of the core are busy; without usage_min nothing is flagged
+    const stretch = gap !== undefined && isStretching(useMin, gap);
     if (stretch && view !== "clock") stretched.push(`C${i} ${fx(gap!, 1)}%`);
     const warn = stretch && view !== "clock";
     let outer = 0;
@@ -271,12 +299,15 @@ export function CoresTile({ ix }: { ix: Index }) {
     return { i, outer: Math.min(100, outer), inner: Math.min(100, inner), text, use, warn, lead: i < 2 };
   });
 
+  const effSource = sourceOf(ix, nums.map((i) => `cpu.core.${i}.eff_clock`));
+  const effWhat = effSource === "HWiNFO" ? " (from HWiNFO: the busier thread of the core)" : effSource === "LHM" ? " (from LHM: the average of the core's two threads)" : "";
+  const noUsageMin = nums.every((i) => ix[`cpu.core.${i}.usage_min`] === undefined);
   const note =
     view === "gap"
-      ? "Grey = reported clock, blue = effective clock, text = reported → effective (GHz). Only cores at 95 % usage or more are judged: at light load the gap is idle time, not stretching."
+      ? `Grey = reported clock, blue = effective clock, text = reported → effective (GHz). A core is only judged when both of its threads are busy (the less busy one at 95 % or more): with a thread idle the effective clock is an average with an idle thread, so the gap is not stretching.${noUsageMin ? " This helper sends no usage for the less busy thread, so nothing can be judged: one thread idle, or unknown." : ""}`
       : view === "eff"
-        ? "Effective clock: the clock averaged over the time the core was actually running. % = usage."
-        : "Reported clock (what the core is asked to run at). % = usage.";
+        ? `Effective clock: the clock averaged over the time the core was actually running${effWhat}. % = usage (the busier thread).`
+        : "Reported clock (what the core is asked to run at). % = usage (the busier thread).";
 
   return (
     <>
@@ -308,12 +339,12 @@ export function CoresTile({ ix }: { ix: Index }) {
   );
 }
 
-function ramRow(ix: Index, usedId: string, totalId: string, label: string, color: string) {
+function ramRow(ix: Index, usedId: string, totalId: string, label: string, color: string, title?: string) {
   const used = ix[usedId]?.value;
   const total = ix[totalId]?.value;
   if (used === undefined || total === undefined || total <= 0) return null;
   return (
-    <div key={usedId}>
+    <div key={usedId} title={title}>
       <div className="row">
         <span>{label}</span>
         <span className="mono">
@@ -331,9 +362,9 @@ function ramRow(ix: Index, usedId: string, totalId: string, label: string, color
 export function MemTile({ ix }: { ix: Index }) {
   const bios = useStore((s) => s.bios.data);
   const slots = dimmSlots(ix);
-  const gpu0 = gpuNumbers(ix)[0];
+  const gpu0 = mainGpu(gpuList(ix))?.i;
   const ram = ramRow(ix, "mem.ram.used", "mem.ram.total", "System RAM", "var(--blue)");
-  const vram = gpu0 !== undefined ? ramRow(ix, `gpu.${gpu0}.vram.used`, `gpu.${gpu0}.vram.total`, "GPU VRAM", "var(--blue-2)") : null;
+  const vram = gpu0 !== undefined ? ramRow(ix, `gpu.${gpu0}.vram.used`, `gpu.${gpu0}.vram.total`, "GPU VRAM", "var(--blue-2)", USED_EXPLAINED) : null;
   if (!slots.length && !ram && !vram) return <Empty />;
 
   const vdd = bios?.settings.find((s) => /memory vdd voltage/i.test(s.prompt))?.text;
@@ -370,35 +401,107 @@ export function MemTile({ ix }: { ix: Index }) {
       )}
       <div className="legend-line">
         {vText && <span>{vText}</span>}
+        {vram && <span>VRAM used = {USED_LABEL}</span>}
         {slots.length > 0 && <span style={{ color: "var(--amber-text)" }}>DIMM warn 50 · stop 60 °C</span>}
       </div>
     </>
   );
 }
 
+/** Used / total and free for one GPU, the used figure labelled with where it comes from (the driver's total minus free). */
+function VramRows({ ix, g }: { ix: Index; g: number }) {
+  const v = vramOf(ix, g);
+  if (!v) return null;
+  return (
+    <div className="vram" title={USED_EXPLAINED}>
+      <div className="row">
+        <span>VRAM used</span>
+        <span className="mono">{usedOfTotalText(v)}</span>
+      </div>
+      <div className="thin" role="img" aria-label={`VRAM used ${usedOfTotalText(v)}, free ${freeText(v)}`}>
+        <div style={{ width: `${v.pct}%`, background: "var(--blue-2)" }} />
+      </div>
+      <Mam id={`gpu.${g}.vram.used`} d={1} div={1024 * 1024 * 1024} />
+      <div className="row">
+        <span>VRAM free</span>
+        <span className="mono">{freeText(v)}</span>
+      </div>
+      <div className="k vram-src">used = {USED_LABEL}</div>
+    </div>
+  );
+}
+
+/** GDDR effective data rate per pin for a reported memory clock. NVIDIA GDDR6 / GDDR6X: NVML and HWiNFO report half the effective rate
+ * (10501 MHz on a 21 Gbps card). Other makers report other fractions, so no rate is claimed for them. */
+export function gpuMemRate(clockMhz: number, name: string, integrated: boolean): number | null {
+  if (integrated || !/nvidia|geforce|rtx|gtx|quadro/i.test(name)) return null;
+  return (clockMhz * 2) / 1000;
+}
+
+function MemClockRow({ ix, g, name, integrated }: { ix: Index; g: number; name: string; integrated: boolean }) {
+  const r = ix[`gpu.${g}.mem_clock`];
+  if (!r) return null;
+  const gbps = gpuMemRate(r.value, name, integrated);
+  return (
+    <div className="row">
+      <span title={gbps === null ? "The memory clock the driver reports. Its effective rate depends on the memory type, which is not known for this card." : "The memory clock the driver reports; GDDR6/6X moves data at twice it"}>Memory clock</span>
+      <span>
+        <span className="mono">
+          {fx(r.value, 0)} MHz{gbps !== null ? ` (${gbps.toFixed(1)} Gbps eff.)` : ""}
+        </span>
+        <MamInline id={`gpu.${g}.mem_clock`} d={0} />
+      </span>
+    </div>
+  );
+}
+
+function GpuBlock({ ix, g, name, integrated }: { ix: Index; g: number; name: string; integrated: boolean }) {
+  const temp = ix[`gpu.${g}.temp`];
+  return (
+    <div className="gpu-block" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div className="dev-name" title={name}>
+        <span>{name}</span>
+        {integrated && <span className="tag">integrated</span>}
+      </div>
+      {temp && (
+        <div className="big" style={{ fontSize: 26 }}>
+          {fx(temp.value, 0)}
+          <small style={{ fontSize: 13 }}> °C</small>
+        </div>
+      )}
+      <Row ix={ix} id={`gpu.${g}.temp`} label="Temp" d={0} unit=" °C" />
+      <Row ix={ix} id={`gpu.${g}.hotspot`} label="Hotspot" d={0} unit=" °C" />
+      <Row ix={ix} id={`gpu.${g}.mem_temp`} label="Memory" d={0} unit=" °C" />
+      <Row ix={ix} id={`gpu.${g}.power`} label="Power" d={0} unit=" W" />
+      <Row ix={ix} id={`gpu.${g}.usage`} label="Usage" d={0} unit=" %" />
+      <Row ix={ix} id={`gpu.${g}.core_clock`} label="Core clock" d={0} unit=" MHz" />
+      <MemClockRow ix={ix} g={g} name={name} integrated={integrated} />
+      <VramRows ix={ix} g={g} />
+    </div>
+  );
+}
+
 export function GpuTile({ ix }: { ix: Index }) {
-  const gpus = gpuNumbers(ix);
+  const showIgpu = useStore((s) => s.prefs.showIgpu);
+  const gpus = gpuList(ix);
   if (!gpus.length) return <Empty />;
+  const integrated = gpus.filter((g) => g.integrated);
+  // An integrated GPU is hidden behind a toggle, unless it is the only one there is.
+  const open = showIgpu || integrated.length === gpus.length;
+  const shown = gpus.filter((g) => open || !g.integrated);
   return (
     <>
-      {gpus.map((g) => {
-        const temp = ix[`gpu.${g}.temp`];
-        return (
-          <div key={g} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {gpus.length > 1 && <div className="k">GPU {g}</div>}
-            {temp && (
-              <div className="big" style={{ fontSize: 26 }}>
-                {fx(temp.value, 0)}
-                <small style={{ fontSize: 13 }}> °C</small>
-              </div>
-            )}
-            <Row ix={ix} id={`gpu.${g}.temp`} label="Temp" d={0} unit=" °C" />
-            <Row ix={ix} id={`gpu.${g}.hotspot`} label="Hotspot" d={0} unit=" °C" />
-            <Row ix={ix} id={`gpu.${g}.power`} label="Power" d={0} unit=" W" />
-            <Row ix={ix} id={`gpu.${g}.usage`} label="Usage" d={0} unit=" %" />
-          </div>
-        );
-      })}
+      {shown.map((g) => (
+        <GpuBlock key={g.i} ix={ix} g={g.i} name={g.name} integrated={g.integrated} />
+      ))}
+      {integrated.length > 0 && integrated.length < gpus.length && (
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+          <button type="button" className="cb-btn cb-mini" aria-pressed={showIgpu} onClick={() => setPrefs({ showIgpu: !showIgpu })}>
+            {showIgpu ? "Hide" : "Show"} integrated GPU
+          </button>
+          {!showIgpu && <span className="k">{integrated.map((g) => g.name).join(", ")} hidden</span>}
+        </div>
+      )}
     </>
   );
 }
@@ -422,13 +525,34 @@ export function BoardTile({ ix }: { ix: Index }) {
 }
 
 export function DrivesTile({ ix }: { ix: Index }) {
-  const drives = driveNumbers(ix);
-  if (!drives.length) return <Empty />;
+  const drives = driveList(ix).filter((d) => ix[`drive.${d.i}.temp`]);
+  const disks = diskList(ix);
+  const reads = disks.map((d) => ix[`disk.${d.n}.read_rate`]?.value).filter((v): v is number => v !== undefined);
+  const writes = disks.map((d) => ix[`disk.${d.n}.write_rate`]?.value).filter((v): v is number => v !== undefined);
+  if (!drives.length && !reads.length && !writes.length) return <Empty />;
+  const names = distinctNames(drives, (d) => `drive ${d.i}`);
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
   return (
     <>
-      {drives.map((n) => (
-        <Row key={n} ix={ix} id={`drive.${n}.temp`} label={ix[`drive.${n}.temp`].label || `Drive ${n}`} d={0} unit=" °C" />
+      {drives.map((d, k) => (
+        <div key={d.i} style={{ display: "flex", flexDirection: "column" }}>
+          <div className="row">
+            <span title={names[k]}>{names[k]}</span>
+            <span className="mono">{fx(ix[`drive.${d.i}.temp`].value, 0)} °C</span>
+          </div>
+          <Mam id={`drive.${d.i}.temp`} d={0} style={{ textAlign: "right" }} />
+        </div>
       ))}
+      {(reads.length > 0 || writes.length > 0) && (
+        <div className="drive-rate">
+          <span className="k">All disks</span>
+          <span className="mono">
+            {reads.length > 0 && <span>R {rateText(sum(reads))}</span>}
+            {reads.length > 0 && writes.length > 0 && <span className="sep"> · </span>}
+            {writes.length > 0 && <span>W {rateText(sum(writes))}</span>}
+          </span>
+        </div>
+      )}
     </>
   );
 }

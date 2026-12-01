@@ -1,0 +1,66 @@
+/* The Memory and Ledger tabs (Preview). Kept apart from styles.css, like soak.css. */
+
+.preview-badge { margin-left: 6px; padding: 0 6px; border: 1px solid var(--amber); border-radius: 999px; color: var(--amber-text); font-size: 10.5px; vertical-align: 1px; }
+
+.mem-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 12px 18px; }
+.mem-group { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mem-group h3 { font-size: 12px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 2px; }
+.mem-hand { color: var(--muted); font-size: 12px; font-style: italic; }
+
+.sheet { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sheet th, .sheet td { padding: 6px 8px; }
+.sheet td.v { font-family: var(--mono); white-space: nowrap; }
+.sheet tr.chg td { background: rgba(79, 179, 255, 0.08); }
+.sheet tr.chg td.v { color: var(--white); font-weight: 600; }
+.sheet .keep { color: var(--muted); font-size: 12px; }
+.sheet-wrap { overflow-x: auto; border: 1px solid var(--line-2); border-radius: 10px; }
+
+.mem-note { font-size: 13px; color: var(--text-2); line-height: 1.45; }
+.mem-src { font-size: 12px; color: var(--text-3); display: flex; flex-direction: column; gap: 2px; }
+.mem-src a { overflow-wrap: anywhere; }
+.mem-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mem-form { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line-3); border-radius: 10px; padding: 10px 12px; background: var(--bg-bar); }
+.mem-field { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--text-2); }
+.mem-field > span:first-child { flex: 1 1 150px; }
+.mem-num { width: 96px; font-family: var(--mono); text-align: right; }
+.mem-risk { border: 1px solid var(--red); border-radius: 10px; padding: 10px 12px; background: rgba(255, 93, 93, 0.06); display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--text-2); }
+.mem-risk strong { color: var(--red-text); }
+.mem-ok { color: var(--green-text); }
+.mem-warn { color: var(--amber-text); }
+.mem-bad { color: var(--red-text); }
+.mem-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-2); }
+
+.tag-ice { border-color: var(--blue-2); color: var(--blue-3); border-style: dashed; }
+.tag-dim { color: var(--text-3); }
+
+/* ledger tab */
+.led-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.led-filters label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); }
+.led-rows { width: 100%; border-collapse: collapse; font-size: 13px; }
+.led-rows tr { cursor: pointer; }
+.led-rows tr:hover td { background: var(--panel-2); }
+.led-rows tr.sel td { background: var(--seg-on); }
+.led-rows td { vertical-align: top; }
+.led-rows .when { white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--text-3); }
+.led-sum { color: var(--text-2); min-width: 0; overflow-wrap: anywhere; }
+.led-sub { color: var(--text-3); font-size: 12px; }
+.led-json { margin: 0; max-height: 520px; overflow: auto; background: var(--bg-bar); border: 1px solid var(--line-3); border-radius: 8px; padding: 10px; font-family: var(--mono); font-size: 12px; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tl { display: flex; flex-direction: column; gap: 6px; }
+.tl-lane { display: flex; gap: 8px; align-items: flex-start; }
+.tl-lane > .k { flex: 0 0 70px; padding-top: 4px; }
+.tl-items { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.tl-item { border: 1px solid var(--tag-border); border-radius: 8px; padding: 3px 8px; font-size: 12px; background: var(--panel-2); }
+.tl-item strong { font-weight: 600; color: var(--white); }
+.tl-item.mem { border-color: var(--series-7); }
+.tl-item.now { border-color: var(--green); }
+
+@media (max-width: 760px) {
+  .led-rows .hide-narrow { display: none; }
+  .tl-lane { flex-direction: column; }
+  .tl-lane > .k { flex: none; padding-top: 0; }
+}
+
+/* the live panel's groups are narrow: keep labels whole, let a long "enter by hand" note wrap instead */
+.mem-group .row > span:first-child { flex: none; }
+.mem-group .row > span:last-child { flex: 0 1 auto; white-space: normal; text-align: right; }
+.led-rows .led-sub.nw { white-space: nowrap; }

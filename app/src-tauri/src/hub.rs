@@ -45,6 +45,7 @@ pub fn event_name(method: &str) -> Option<&'static str> {
         "sensors.update" => Some("cb:sensors-update"),
         "events.new" => Some("cb:events-new"),
         "bench.progress" => Some("cb:bench-progress"),
+        "status.update" => Some("cb:status-update"),
         _ => None,
     }
 }
@@ -247,7 +248,7 @@ mod tests {
 
     #[test]
     fn notification_names_are_valid_tauri_event_names() {
-        for m in ["sensors.update", "events.new", "bench.progress"] {
+        for m in ["sensors.update", "events.new", "bench.progress", "status.update"] {
             let n = event_name(m).unwrap();
             assert!(n.chars().all(|c| c.is_ascii_alphanumeric() || "-/:_".contains(c)), "{n}");
         }

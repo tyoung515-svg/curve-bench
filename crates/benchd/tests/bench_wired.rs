@@ -16,7 +16,7 @@ use benchd::fakes::{FakeBiosReader, FakeBridge};
 use benchd::ledger_real::CbLedger;
 use benchd::paths::DataDir;
 use benchd::server::handle_line;
-use cb_bench::fakes::{unclean_shutdown_event, whea_event, FakeLoad};
+use cb_bench::fakes::{unclean_shutdown_event, whea_event, FakeLoad, FakePower};
 use cb_bench::journal::{Journal, JournalEntry};
 use cb_bench::{BenchConfig, Topology};
 use cb_types::*;
@@ -101,6 +101,7 @@ struct Rig {
     ledger: Arc<CbLedger>,
     bench: Arc<CbBench>,
     events: Arc<Scripted>,
+    power: Arc<FakePower>,
     data: PathBuf,
     _dir: tempfile::TempDir,
 }
@@ -125,7 +126,8 @@ async fn rig_cfg(dir: tempfile::TempDir, tick_ms: u64, tweak: impl FnOnce(&mut B
     bcfg.timeout_unit = Duration::from_millis(400);
     bcfg.tool_paths = Default::default();
     tweak(&mut bcfg);
-    let bench = Arc::new(CbBench::new(bcfg, events.clone(), Arc::new(cb_bench::spawn::StdSpawner), Arc::new(FakeLoad::new())));
+    let power = Arc::new(FakePower::new());
+    let bench = Arc::new(CbBench::new_with_power(bcfg, events.clone(), Arc::new(cb_bench::spawn::StdSpawner), Arc::new(FakeLoad::new()), power.clone()));
     let bridge = Arc::new(FakeBridge::new());
     let backends = Backends { bridge: bridge.clone(), bios: Arc::new(FakeBiosReader), events: events.clone(), ledger: ledger.clone(), bench: bench.clone() };
     let mut cfg = DaemonConfig::new(data_dir);
@@ -136,7 +138,7 @@ async fn rig_cfg(dir: tempfile::TempDir, tick_ms: u64, tweak: impl FnOnce(&mut B
     let (tx, rx) = mpsc::channel(256);
     let s = Session::new(d.hub.new_id(), tx);
     d.hub.add(s.clone());
-    Rig { bridge, d, s, rx, next_id: 1, ledger, bench, events, data, _dir: dir }
+    Rig { bridge, d, s, rx, next_id: 1, ledger, bench, events, power, data, _dir: dir }
 }
 
 async fn rig(tick_ms: u64) -> Rig {
@@ -220,7 +222,9 @@ async fn a_finished_run_is_in_the_ledger_exactly_once_and_announced_once() {
     r.wait_for_sensors().await;
     let t = r.ok("bench.tests", json!({})).await;
     let ids: Vec<&str> = t["builtin"].as_array().unwrap().iter().map(|d| d["id"].as_str().unwrap()).collect();
-    assert_eq!(ids, ["catch", "screen", "idle", "vmap"], "the real runner's list, not the fake's");
+    assert_eq!(ids, ["catch", "screen", "idle", "vmap", "probe", "soak_light", "soak_idle", "soak_heavy"], "the real runner's list, not the fake's");
+    let groups: Vec<&str> = t["builtin"].as_array().unwrap().iter().map(|d| d["group"].as_str().unwrap()).collect();
+    assert_eq!(groups, ["quick", "quick", "quick", "quick", "quick", "soak", "soak", "soak"]);
 
     let run = r.ok("bench.run", json!({"test": "catch", "params": {"rounds": 1, "cores": [3]}, "profile": "C9"})).await;
     let run_id = run["run_id"].as_str().unwrap().to_string();
@@ -491,4 +495,228 @@ async fn a_bridge_that_dies_mid_run_fails_the_run_with_sensors_lost_and_the_ledg
     assert!(r.d.gate.active().is_none());
     let last = r.progress_so_far().pop().unwrap();
     assert_eq!((last.state, last.result.unwrap()["reason"].as_str().map(String::from)), (RunState::Failed, Some("sensors_lost".into())));
+}
+
+// ====================================================================================================
+// The core probe (0.2), end to end
+// ====================================================================================================
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_core_probe_is_in_the_ledger_with_data_probe_and_its_own_cores_numbers() {
+    // the fake bridge's `hello` says 2 CCDs; benchd tells the runner when bench.run asks for a probe. Its sensor fixture is static, which is
+    // enough to see WHICH core's numbers and WHICH CCD's temperature end up in the result.
+    let mut r = rig(5).await;
+    r.wait_for_sensors().await;
+    let run_id = r.ok("bench.run", json!({"test": "probe", "params": {"seconds_per_core": 8, "cores": [3, 9]}, "profile": "C10"})).await["run_id"].as_str().unwrap().to_string();
+    let row = r.row_for(&run_id).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(r.run_rows().len(), 1, "one run, one row");
+    assert_eq!((row.data["test"].as_str(), row.data["bench"].as_str(), row.data["result"].as_str()), (Some("probe"), Some("Core probe"), Some("pass")));
+    assert_eq!(row.profile.as_deref(), Some("C10"));
+
+    // data.probe is the contract object
+    let probe: ProbeResult = serde_json::from_value(row.data["probe"].clone()).expect("data.probe is a ProbeResult");
+    assert_eq!((probe.secs_per_core, probe.load.as_str(), probe.profile.as_str()), (8, "2 threads (both SMT siblings), spin, pinned", "C10"));
+    assert_eq!(probe.cores.iter().map(|c| (c.core, c.samples)).collect::<Vec<_>>(), vec![(3, 3), (9, 3)]);
+    let keys: Vec<&str> = row.data["probe"].as_object().unwrap().keys().map(|k| k.as_str()).collect();
+    let mut keys = keys;
+    keys.sort_unstable();
+    assert_eq!(keys, ["cores", "load", "load_kind", "profile", "secs_per_core"], "nothing but the contract's keys under data.probe (a spin carries only the kind beside the original four)");
+    assert_eq!(probe.load_kind.as_deref(), Some("spin"));
+    // core 3 and core 9 read their own rows of the fixture, and their own CCD (0 and 1)
+    let (c3, c9) = (&probe.cores[0], &probe.cores[1]);
+    assert_eq!((c3.eff_mhz, c3.clock_mhz, c3.usage_pct, c3.power_w, c3.ccd_temp_c), (Some(3060.0), Some(5100.0), Some(15.0), Some(1.8), Some(53.8)));
+    assert_eq!((c9.eff_mhz, c9.clock_mhz, c9.usage_pct, c9.power_w, c9.ccd_temp_c), (Some(3060.0), Some(5100.0), Some(21.0), Some(1.9), Some(50.3)));
+    assert!(c3.tctl_c.is_some() && c3.vcore_v == Some(1.062));
+    // the fixture's usage_min readings (the less busy thread) reach the probe result, and are never above the busier thread
+    for c in [c3, c9] {
+        assert!(c.usage_min_pct.is_some_and(|m| m > 0.0 && m <= c.usage_pct.unwrap()), "{c:?}");
+    }
+    // the fixture is the HWiNFO machine: each core's own VID (never the package cpu.vid, the max over cores, which is 1.285)
+    assert_eq!((c3.vid_v, c9.vid_v), (Some(1.285), Some(1.28)));
+
+    // the same object is RunProgress.result of the passed run (with the usual run keys beside it)
+    let last = r.progress_so_far().pop().unwrap();
+    assert_eq!(last.state, RunState::Passed);
+    let res = last.result.unwrap();
+    assert_eq!(serde_json::from_value::<ProbeResult>(res.clone()).unwrap(), probe);
+    assert_eq!(res["outcome"], "finished");
+    assert_eq!(row.data["detail"]["cores"], res["cores"]);
+    // the log says rest-then-load, per core
+    let crumbs = r.crumb_text("probe");
+    assert!(crumbs.contains("core=9 phase=rest sec=4 ") && crumbs.contains("core=9 phase=load sec=8 "), "{crumbs}");
+    assert!(crumbs.trim_end().ends_with("DONE all cores probed"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_probe_that_does_not_pass_still_keeps_its_data_probe_on_its_ledger_row() {
+    // Found 2026-12-01: a probe cut short keeps the per-core lines it gathered; scoring reads only rows with result "pass"
+    let mut r = rig(25).await;
+    r.wait_for_sensors().await;
+    let run_id = r.ok("bench.run", json!({"test": "probe", "params": {"seconds_per_core": 60, "cores": [3]}, "profile": "C10"})).await["run_id"].as_str().unwrap().to_string();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    r.ok("bench.stop", json!({"run_id": run_id})).await;
+    let row = r.row_for(&run_id).await;
+    assert_eq!(row.data["result"], "stopped");
+    assert_eq!(row.data["probe"]["cores"][0]["core"], 3, "{}", row.data);
+    // every run row records the live tune read at its start and the CO check against its profile
+    assert!(row.data.get("live_tune").is_some(), "{}", row.data);
+    assert!(row.data["co_check"]["status"].is_string(), "{}", row.data);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn other_tests_never_get_a_probe_key() {
+    let mut r = rig(5).await;
+    r.wait_for_sensors().await;
+    let run_id = r.ok("bench.run", json!({"test": "catch", "params": {"rounds": 1, "cores": [3]}, "profile": "C9"})).await["run_id"].as_str().unwrap().to_string();
+    let row = r.row_for(&run_id).await;
+    assert!(row.data.get("probe").is_none());
+}
+
+
+// ====================================================================================================
+// Overnight soaks, end to end
+// ====================================================================================================
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_overnight_soak_is_in_the_ledger_with_its_summary_and_gets_the_longer_backstop() {
+    // 1 "hour" of the soak is 300 ms here; the runner's step is 0 ms (a step costs only its crumb write)
+    // (progress is throttled: the test's notification queue holds 256, and a step of 0 ms would overflow it with one report per step)
+    let mut r = rig_cfg(
+        tempfile::tempdir().unwrap(),
+        0,
+        |c| {
+            c.soak_hour = Duration::from_millis(300);
+            c.progress_interval = Duration::from_millis(20);
+        },
+        |_| {},
+    )
+    .await;
+    r.wait_for_sensors().await;
+    r.power.set_plan(30);
+    r.power.set_idle_secs(Some(6 * 3600));
+    let run_id = r.ok("bench.run", json!({"test": "soak_light", "params": {"hours": 2, "catch_rounds": 1, "cores": [3], "idle_min": 5}, "profile": "C10"})).await["run_id"].as_str().unwrap().to_string();
+    // the gate's backstop is 16.5 hours, not the 6 of the quick tests
+    let a = r.d.gate.active().expect("running");
+    assert!(a.deadline.duration_since(a.started) >= Duration::from_secs(16 * 3600 + 30 * 60), "{:?}", a.deadline.duration_since(a.started));
+    let row = r.row_for(&run_id).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(r.run_rows().len(), 1, "one soak, one row");
+    assert_eq!((row.data["test"].as_str(), row.data["bench"].as_str(), row.data["result"].as_str()), (Some("soak_light"), Some("Overnight light soak"), Some("pass")));
+    assert_eq!(row.profile.as_deref(), Some("C10"));
+    // data.summary is the contract object, and the note is its one-line text
+    let s: SoakSummary = serde_json::from_value(row.data["summary"].clone()).expect("data.summary is a SoakSummary");
+    assert_eq!((s.kind.as_str(), s.outcome.as_str(), s.keep_awake.as_str()), ("soak_light", "finished", "held"));
+    assert!(s.cycles >= 1 && s.whea.total == 0 && s.tctl_peak_c.is_some(), "{s:?}");
+    assert_eq!(row.data["note"], s.text.as_str());
+    let p = s.power.expect("the power plan was read");
+    assert_eq!((p.ac_sleep_min, p.may_sleep, p.note.as_deref()), (Some(30), true, Some("the PC may go to sleep right after this run")));
+    // the keep-awake request was made once and let go before the run was over
+    assert_eq!((r.power.acquired(), r.power.released()), (1, 1));
+    // the progress notifications carried the live block while it ran, and the terminal one the summary
+    let progress = r.progress_so_far();
+    assert!(progress.iter().filter(|p| p.state == RunState::Running).any(|p| p.result.as_ref().is_some_and(|x| x["live"]["kind"] == "soak_light" && x["live"]["cycle"].as_u64() >= Some(1))));
+    let last = progress.last().unwrap();
+    assert_eq!(last.state, RunState::Passed);
+    assert!(last.result.as_ref().unwrap().get("live").is_none() && last.result.as_ref().unwrap()["soak"]["kind"] == "soak_light");
+    // a quick test never gets a summary key
+    let id2 = r.ok("bench.run", json!({"test": "catch", "params": {"rounds": 1, "cores": [3]}, "profile": "C10"})).await["run_id"].as_str().unwrap().to_string();
+    assert!(r.row_for(&id2).await.data.get("summary").is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_heavy_soak_needs_a_recipe_benchd_approved_and_blocks_editing_it_while_it_runs() {
+    let mut r = rig_cfg(tempfile::tempdir().unwrap(), 0, |c| {
+        c.soak_hour = Duration::from_millis(800);
+        c.poll = Duration::from_millis(20);
+    }, |_| {}).await;
+    r.wait_for_sensors().await;
+    let rec = tool_recipe(&r.data);
+    // no recipe named, an unknown one, one the runner stored but benchd never approved
+    assert_eq!(r.err("bench.run", json!({"test": "soak_heavy", "params": {}})).await["code"], -32602);
+    assert_eq!(r.err("bench.run", json!({"test": "soak_heavy", "params": {"recipe": "nope"}})).await["code"], err::NOT_FOUND);
+    r.bench.runner().recipe_save(rec.clone(), "user").unwrap();
+    let e = r.err("bench.run", json!({"test": "soak_heavy", "params": {"recipe": "test-tool"}})).await;
+    assert_eq!((e["code"].as_i64(), e["data"]["limit"].as_str()), (Some(err::LIMIT_REFUSED), Some("recipe.not_approved")));
+    assert!(r.d.gate.active().is_none() && r.power.acquired() == 0, "nothing started");
+
+    // approved through the method: it loops, and the recipe cannot be edited while the soak runs
+    assert_eq!(r.ok("bench.recipe_save", json!({"recipe": rec, "approved_by": "user"})).await["ok"], true);
+    let run_id = r.ok("bench.run", json!({"test": "soak_heavy", "params": {"recipe": "test-tool", "hours": 1}, "profile": "C10"})).await["run_id"].as_str().unwrap().to_string();
+    assert_eq!(r.d.gate.active().unwrap().recipe.as_deref(), Some("test-tool"));
+    let busy = r.err("bench.recipe_save", json!({"recipe": tool_recipe(&r.data), "approved_by": "user"})).await;
+    assert_eq!(busy["code"], err::BUSY);
+    let row = r.row_for(&run_id).await;
+    let s: SoakSummary = serde_json::from_value(row.data["summary"].clone()).unwrap();
+    assert_eq!((row.data["test"].as_str(), row.data["result"].as_str()), (Some("soak_heavy"), Some("pass")));
+    assert_eq!((s.kind.as_str(), s.outcome.as_str()), ("soak_heavy", "finished"));
+    assert!(s.cycles >= 2 && s.iterations.len() as u32 == s.cycles, "the recipe ran more than once: {s:?}");
+    assert!(s.iterations.iter().all(|i| i.outcome == "passed" || i.outcome == "cut_at_end"));
+    assert_eq!(row.data["detail"]["recipe"], "test-tool");
+    // the stored file is edited afterwards: benchd's own hash check refuses the next soak
+    let file = r.data.join("recipes").join("test-tool.json");
+    let mut v: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    v["launch"]["args"] = json!(["--evil"]);
+    std::fs::write(&file, serde_json::to_vec(&v).unwrap()).unwrap();
+    let e = r.err("bench.run", json!({"test": "soak_heavy", "params": {"recipe": "test-tool"}})).await;
+    assert_eq!(e["data"]["limit"], "recipe.hash_mismatch");
+    assert!(r.d.gate.active().is_none());
+}
+
+/// A soak that froze in the idle gap of its third cycle: the journal still says running, the crumb log has no closing line.
+fn plant_a_frozen_soak(data: &Path, started: &str) {
+    let cfg = BenchConfig::new(data.to_path_buf(), Topology::uniform(16, 2));
+    let logs = cfg.runs_dir("soak_light");
+    std::fs::create_dir_all(&logs).unwrap();
+    let log = logs.join("soak_light-C10-20261202-030711.log");
+    let t0 = chrono::DateTime::parse_from_rfc3339(started).unwrap();
+    let lines: [(i64, &str); 8] = [
+        (0, "START test=soak_light profile=C10 cores=8,9 rounds=1 sensors=True hours=6.00 idle_min=40"),
+        (1, "PHASE cycle=1 catch start"),
+        (2, "round=1 core=8 phase=full cycle=1 sec=1 tctl=61.5"),
+        (40, "WHEA Corrected machine check (WHEA 47) core=8 bank=0 status=0x1"),
+        (2460, "PHASE cycle=1 done"),
+        (2462, "round=1 core=9 phase=burst cycle=2 sec=4 tctl=70.25"),
+        (5000, "PHASE cycle=2 idle start 40 min"),
+        (9000, "phase=idle cycle=2 sec=1431 tctl=40"),
+    ];
+    let mut text = String::new();
+    for (off, l) in lines {
+        text += &format!("{} {l}\r\n", (t0 + chrono::Duration::seconds(off)).format("%H:%M:%S%.3f"));
+    }
+    std::fs::write(&log, text).unwrap();
+    let progress = RunProgress { run_id: "run-frozen-soak".into(), test: "soak_light".into(), state: RunState::Running, pct: 40.0, crumb: "cycle 2 idle sec 1431".into(), started: started.into(), ended: None, result: None };
+    Journal::new(cfg.journal_dir())
+        .write(&JournalEntry { progress, profile: Some("C10".into()), params: json!({"hours": 6}), log: Some(log.to_string_lossy().to_string()), tool_pid: None })
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_soak_that_froze_mid_night_is_in_the_ledger_with_what_was_running_and_when() {
+    let started = "2026-12-02T03:07:11+07:00";
+    let dir = tempfile::tempdir().unwrap();
+    let r = rig_in(dir, 5, |data| plant_a_frozen_soak(data, started)).await;
+    // Kernel-Power 41, logged at the next boot (after the last crumb, which was 2.5 hours into the run)
+    r.events.events.lock().unwrap().push(unclean_shutdown_event("2026-12-02T05:52:30+07:00".into()));
+    r.d.recover_interrupted_runs().await;
+    let rows = r.run_rows();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let row = &rows[0];
+    assert_eq!((row.id.as_str(), row.ts.as_str(), row.profile.as_deref()), ("run-run-frozen-soak", started, Some("C10")));
+    assert_eq!((row.data["result"].as_str(), row.data["interrupted"].as_bool(), row.data["reason"].as_str()), (Some("fail"), Some(true), Some("unclean_shutdown")));
+    assert_eq!((row.data["test"].as_str(), row.data["bench"].as_str()), (Some("soak_light"), Some("Overnight light soak")));
+    // what was running: the last crumb, in the PowerShell soak's words
+    let note = row.data["note"].as_str().unwrap();
+    assert!(note.starts_with("interrupted at cycle 2 idle sec 1431: cut short after about 2.5 of 6.0 h, 2 cycles, 1 WHEA event (core 8), 1 unclean shutdown"), "{note}");
+    // and when: the last crumb written, and the unclean shutdown that went with it
+    assert_eq!(row.data["last_crumb_at"], "2026-12-02T05:37:11+07:00");
+    assert_eq!(row.data["unclean_shutdown_at"], "2026-12-02T05:52:30+07:00");
+    assert!(row.data["ended"].is_null() && row.data["recovered_at"].is_string());
+    let s: SoakSummary = serde_json::from_value(row.data["summary"].clone()).unwrap();
+    assert!(s.interrupted);
+    assert_eq!((s.cycles, s.cycles_complete, s.unclean_shutdowns, s.whea.by_core.get("8").copied()), (2, 1, 1, Some(1)));
+    assert_eq!(row.data["detail"]["last_step"], json!({"round": null, "core": null, "phase": "idle", "sec": 1431, "cycle": 2}));
+    // once only
+    r.d.recover_interrupted_runs().await;
+    assert_eq!(r.run_rows().len(), 1);
 }

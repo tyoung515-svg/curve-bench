@@ -1,0 +1,23 @@
+{
+ "kind": "soak_light",
+ "outcome": "finished",
+ "planned_hours": 5.9,
+ "ran_hours": 5.9,
+ "cycles": 6,
+ "cycles_complete": 6,
+ "whea": {"total": 1, "by_core": {"3": 1}},
+ "unclean_shutdowns": 0,
+ "tctl_peak_c": 63.4,
+ "ccd_peak_c": {"0": 61.8, "1": 58.5},
+ "dimm_peak_c": {"A2": 41.5, "B2": 42.0},
+ "keep_awake": "held",
+ "power": {
+  "plan": "Balanced",
+  "ac_sleep_min": 30,
+  "idle_min": 372,
+  "idle_source": "last_input",
+  "may_sleep": true,
+  "note": "the PC may go to sleep right after this run"
+ },
+ "text": "5.9 h, 6 cycles, 1 WHEA event (core 3), peak Tctl 63.4 C"
+}

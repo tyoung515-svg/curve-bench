@@ -25,7 +25,7 @@ pub struct FakeSensors {
 }
 
 fn r(id: &str, unit: &str, value: f64, core: Option<u32>) -> Reading {
-    Reading { id: id.into(), label: id.into(), group: "fake".into(), unit: unit.into(), value, core }
+    Reading { id: id.into(), label: id.into(), group: "fake".into(), unit: unit.into(), value, core, device: None, integrated: None, source: None }
 }
 
 impl FakeSensors {
@@ -206,5 +206,277 @@ impl LoadDriver for FakeLoad {
     fn stop(&self) -> LoadStats {
         self.log.lock().unwrap().push("stop".into());
         *self.stats.lock().unwrap()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Power (overnight soaks)
+
+/// Power control that remembers what it was asked: `acquire` / `release` in order, so a test can see that the keep-awake request
+/// was made once and let go on every way out of a run.
+pub struct FakePower {
+    log: std::sync::Arc<Mutex<Vec<String>>>,
+    fail: Mutex<Option<String>>,
+    plan: Mutex<Option<crate::power::PlanSleep>>,
+    idle: Mutex<Option<u64>>,
+    /// The fake machine's power plans: (GUID text, AC maximum processor state %). The first one is the active plan. `None` = no such control.
+    cpu: Mutex<Option<Vec<(String, u32)>>>,
+    cpu_write_fail: Mutex<Option<String>>,
+    cpu_write_fail_after: Mutex<Option<usize>>,
+    cpu_read_fail: Mutex<Option<String>>,
+}
+
+/// The GUID of the fake machine's active plan.
+pub const FAKE_PLAN: &str = "381b4222-f694-41f0-9685-ff5bb260df2e";
+
+impl Default for FakePower {
+    fn default() -> Self {
+        FakePower {
+            log: Default::default(),
+            fail: Mutex::new(None),
+            plan: Mutex::new(None),
+            idle: Mutex::new(None),
+            cpu: Mutex::new(Some(vec![(FAKE_PLAN.to_string(), 100)])),
+            cpu_write_fail: Mutex::new(None),
+            cpu_write_fail_after: Mutex::new(None),
+            cpu_read_fail: Mutex::new(None),
+        }
+    }
+}
+
+struct FakeGuard(std::sync::Arc<Mutex<Vec<String>>>);
+impl crate::power::AwakeGuard for FakeGuard {}
+impl Drop for FakeGuard {
+    fn drop(&mut self) {
+        self.0.lock().unwrap().push("release".into());
+    }
+}
+
+impl FakePower {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    /// The next (and every later) `keep_awake` fails with `why`.
+    pub fn fail_with(&self, why: &str) {
+        *self.fail.lock().unwrap() = Some(why.to_string());
+    }
+    /// Plan "Balanced" with this AC sleep timeout in minutes (0 = never).
+    pub fn set_plan(&self, ac_sleep_min: u32) {
+        *self.plan.lock().unwrap() = Some(crate::power::PlanSleep { plan: Some("Balanced".into()), ac_sleep_secs: ac_sleep_min * 60 });
+    }
+    pub fn set_idle_secs(&self, secs: Option<u64>) {
+        *self.idle.lock().unwrap() = secs;
+    }
+    /// The active plan's AC maximum processor state is now `pct` (the user set it, or it was so from the start).
+    pub fn set_cpu_pct(&self, pct: u32) {
+        if let Some(v) = self.cpu.lock().unwrap().as_mut() {
+            v[0].1 = pct;
+        }
+    }
+    /// The active plan's AC maximum processor state.
+    pub fn cpu_pct(&self) -> Option<u32> {
+        self.cpu.lock().unwrap().as_ref().map(|v| v[0].1)
+    }
+    /// A machine with a second plan that is not active.
+    pub fn add_other_plan(&self, guid: &str, pct: u32) {
+        if let Some(v) = self.cpu.lock().unwrap().as_mut() {
+            v.push((guid.to_string(), pct));
+        }
+    }
+    pub fn plan_pct(&self, guid: &str) -> Option<u32> {
+        self.cpu.lock().unwrap().as_ref().and_then(|v| v.iter().find(|(g, _)| g == guid).map(|(_, p)| *p))
+    }
+    /// A machine with no processor-state control at all.
+    pub fn no_cpu_control(&self) {
+        *self.cpu.lock().unwrap() = None;
+    }
+    /// Every write of the maximum processor state fails with `why`.
+    pub fn fail_cpu_writes(&self, why: &str) {
+        *self.cpu_write_fail.lock().unwrap() = Some(why.to_string());
+    }
+    /// The first `n` writes work, every later one fails (so the cap goes on and cannot come off).
+    pub fn fail_cpu_writes_after(&self, n: usize) {
+        *self.cpu_write_fail_after.lock().unwrap() = Some(n);
+    }
+    pub fn fail_cpu_reads(&self, why: &str) {
+        *self.cpu_read_fail.lock().unwrap() = Some(why.to_string());
+    }
+    /// `cap set <plan> <pct>` entries, in order (the writes the fake received, failed ones included).
+    pub fn cap_writes(&self) -> Vec<String> {
+        self.log().into_iter().filter(|l| l.starts_with("cap set")).collect()
+    }
+    /// `acquire: <reason>` and `release` entries, in order.
+    pub fn log(&self) -> Vec<String> {
+        self.log.lock().unwrap().clone()
+    }
+    pub fn acquired(&self) -> usize {
+        self.log().iter().filter(|l| l.starts_with("acquire")).count()
+    }
+    pub fn released(&self) -> usize {
+        self.log().iter().filter(|l| *l == "release").count()
+    }
+    /// A request is held right now.
+    pub fn held(&self) -> bool {
+        self.acquired() > self.released()
+    }
+}
+
+impl crate::power::Power for FakePower {
+    fn keep_awake(&self, reason: &str) -> Result<Box<dyn crate::power::AwakeGuard>, String> {
+        if let Some(e) = self.fail.lock().unwrap().clone() {
+            return Err(e);
+        }
+        self.log.lock().unwrap().push(format!("acquire: {reason}"));
+        Ok(Box::new(FakeGuard(self.log.clone())))
+    }
+    fn ac_sleep(&self) -> Option<crate::power::PlanSleep> {
+        self.plan.lock().unwrap().clone()
+    }
+    fn user_idle_secs(&self) -> Option<u64> {
+        *self.idle.lock().unwrap()
+    }
+    fn max_cpu_state(&self, plan: Option<&str>) -> Result<crate::power::MaxCpuState, String> {
+        if let Some(e) = self.cpu_read_fail.lock().unwrap().clone() {
+            return Err(e);
+        }
+        let g = self.cpu.lock().unwrap();
+        let v = g.as_ref().ok_or_else(|| "no processor-state control on this machine".to_string())?;
+        let (guid, pct) = match plan {
+            None => v[0].clone(),
+            Some(p) => v.iter().find(|(g, _)| g == p).cloned().ok_or_else(|| format!("no power plan {p}"))?,
+        };
+        Ok(crate::power::MaxCpuState { plan: guid, ac_pct: pct })
+    }
+    fn set_max_cpu_state(&self, plan: &str, ac_pct: u32) -> Result<(), String> {
+        let mut log = self.log.lock().unwrap();
+        let nth = log.iter().filter(|l| l.starts_with("cap set")).count();
+        log.push(format!("cap set {plan} {ac_pct}"));
+        if let Some(e) = self.cpu_write_fail.lock().unwrap().clone() {
+            return Err(e);
+        }
+        if self.cpu_write_fail_after.lock().unwrap().is_some_and(|n| nth >= n) {
+            return Err("the write was refused".into());
+        }
+        let mut g = self.cpu.lock().unwrap();
+        let v = g.as_mut().ok_or_else(|| "no processor-state control on this machine".to_string())?;
+        match v.iter_mut().find(|(g, _)| g == plan) {
+            Some(e) => {
+                e.1 = ac_pct;
+                Ok(())
+            }
+            None => Err(format!("no power plan {plan}")),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A tool that is not a process
+
+/// How a scripted tool run ends.
+#[derive(Clone, Debug)]
+pub enum ScriptEnd {
+    /// Writes `CoreCycler finished!` and exits 0.
+    Finish,
+    /// Writes this line (a fail pattern such as `ERROR: ...`) and keeps running until the engine kills it.
+    Error(String),
+    /// Writes nothing more and never exits by itself.
+    Hang,
+}
+
+#[derive(Clone, Debug)]
+pub struct ScriptedRun {
+    /// How long after the launch the end line appears.
+    pub after: std::time::Duration,
+    pub end: ScriptEnd,
+}
+
+/// A `Spawner` for recipe tests that starts no process at all: each launch gets the next `ScriptedRun` (the last one repeats) and
+/// writes its lines to `<cwd>/logs/scripted-<n>.log` as the engine polls it. No external tool, not even a fake one, is run.
+pub struct ScriptedSpawner {
+    runs: Mutex<std::collections::VecDeque<ScriptedRun>>,
+    last: Mutex<Option<ScriptedRun>>,
+    launches: std::sync::atomic::AtomicUsize,
+    pub killed: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl ScriptedSpawner {
+    pub fn new(runs: Vec<ScriptedRun>) -> Self {
+        ScriptedSpawner { runs: Mutex::new(runs.into()), last: Mutex::new(None), launches: Default::default(), killed: Default::default() }
+    }
+    pub fn launches(&self) -> usize {
+        self.launches.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+struct ScriptedChild {
+    id: u32,
+    started: std::time::Instant,
+    run: ScriptedRun,
+    log: std::path::PathBuf,
+    wrote_start: bool,
+    wrote_end: bool,
+    killed: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+
+fn append_line(path: &std::path::Path, line: &str) {
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{line}");
+    }
+}
+
+impl crate::backends::ChildProcess for ScriptedChild {
+    fn id(&self) -> u32 {
+        self.id
+    }
+    fn try_wait(&mut self) -> io::Result<Option<i32>> {
+        if !self.wrote_start {
+            self.wrote_start = true;
+            append_line(&self.log, "11:59:00 - starting (scripted)");
+        }
+        if !self.wrote_end && self.started.elapsed() >= self.run.after {
+            self.wrote_end = true;
+            match &self.run.end {
+                ScriptEnd::Finish => append_line(&self.log, "12:17:35 - CoreCycler finished!"),
+                ScriptEnd::Error(l) => append_line(&self.log, l),
+                ScriptEnd::Hang => {}
+            }
+        }
+        Ok(match (&self.run.end, self.wrote_end) {
+            (ScriptEnd::Finish, true) => Some(0),
+            _ => None,
+        })
+    }
+    fn kill_tree(&mut self) -> io::Result<()> {
+        self.killed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+impl crate::backends::Spawner for ScriptedSpawner {
+    fn spawn(&self, launch: &cb_types::Launch) -> io::Result<Box<dyn crate::backends::ChildProcess>> {
+        let n = self.launches.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        let run = {
+            let mut q = self.runs.lock().unwrap();
+            let mut last = self.last.lock().unwrap();
+            match q.pop_front() {
+                Some(r) => {
+                    *last = Some(r.clone());
+                    r
+                }
+                None => last.clone().ok_or_else(|| io::Error::other("no scripted run left"))?,
+            }
+        };
+        let dir = std::path::Path::new(&launch.cwd).join("logs");
+        std::fs::create_dir_all(&dir)?;
+        Ok(Box::new(ScriptedChild {
+            id: 40_000 + n as u32,
+            started: std::time::Instant::now(),
+            run,
+            log: dir.join(format!("scripted-{n}.log")),
+            wrote_start: false,
+            wrote_end: false,
+            killed: self.killed.clone(),
+        }))
     }
 }

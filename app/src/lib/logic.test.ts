@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { dayTime, ghz, gib, newestFirst, signed } from "./format";
 import { clockGapPct, coreNumbers, dimmSlots, fanKeys, indexReadings, isStretching, statText } from "./sensors";
 import { markValue, shaperText } from "./tune";
+import { clockScale, CLOCK_AXIS_MHZ, niceTicks } from "../components/Chart";
 
 const r = (id: string, unit = "C") => ({ id, label: "", group: "x", unit, value: 1 });
 const snap = {
@@ -51,7 +52,7 @@ describe("sensors", () => {
     expect(dimmSlots(ix)).toEqual(["A2", "B2"]);
     expect(fanKeys(ix)).toEqual(["cpu", "pump", "sys1", "sys2"]);
   });
-  it("judges stretching only at 95 % usage and a gap of 2 % or more", () => {
+  it("judges stretching only with both threads at 95 % usage (usage_min) and a gap of 2 % or more", () => {
     expect(isStretching(100, 5.5)).toBe(true);
     expect(isStretching(100, 2)).toBe(true);
     expect(isStretching(100, 1.9)).toBe(false);
@@ -90,5 +91,25 @@ describe("tune marking states", () => {
     expect(shaperText({ state: "enabled", value: 0 })).toBe("0");
     expect(shaperText({ state: "enabled", value: 18 })).toBe("+18");
     expect(shaperText(undefined)).toBe("n/a");
+  });
+});
+
+describe("CPU clock axis", () => {
+  it("is 0..7000 MHz whatever the data, with ticks that fit it", () => {
+    expect(CLOCK_AXIS_MHZ).toBe(7000);
+    const s = clockScale([[5700, 5725, null], [200, 5800]]);
+    expect(s.domain).toEqual({ lo: 0, hi: 7000 });
+    expect(s.ticks).toEqual([0, 2000, 4000, 6000]);
+    expect(clockScale([[300, 400]]).domain).toEqual({ lo: 0, hi: 7000 }); // a quiet core is not zoomed in
+    expect(clockScale([]).domain).toEqual({ lo: 0, hi: 7000 });
+  });
+  it("grows only when a value goes above 7000, to the next 1000", () => {
+    expect(clockScale([[7000]]).domain.hi).toBe(7000);
+    expect(clockScale([[7001]]).domain.hi).toBe(8000);
+    expect(clockScale([[7650, 7100]]).domain).toEqual({ lo: 0, hi: 8000 });
+    expect(clockScale([[7650]]).ticks).toEqual([0, 2000, 4000, 6000, 8000]);
+  });
+  it("the generic nice-ticks scale would have overshot a 7000 MHz range, which is why clock charts pass their own ticks", () => {
+    expect(niceTicks(0, 7000, 3).hi).toBe(10000);
   });
 });

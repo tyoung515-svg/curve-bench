@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { Loading, Tag, Unavailable } from "../components/Ui";
 import { dayTime } from "../lib/format";
+import { groupTests } from "../lib/soak";
 import { activeRun, currentProfileId, startRun, stopRun, useStore } from "../lib/store";
 import type { LedgerRow, Recipe, RunProgress, TestDef } from "../lib/types";
+import { SoakCard } from "./SoakCard";
 
 /** Copy for the built-in tests. The contract has no description field yet. */
 const TEST_INFO: Record<string, { desc: string; scope: string }> = {
@@ -17,6 +19,10 @@ const TEST_INFO: Record<string, { desc: string; scope: string }> = {
   idle: {
     desc: "Short bursts then drops to idle, over and over, so cores keep crossing the low Curve Shaper bands, where a tune can freeze.",
     scope: "All cores, repeating",
+  },
+  probe: {
+    desc: "Runs every core alone under the same load on both of its threads and records its clock, VID and power, so cores can be compared like for like. Feeds the Core headroom tile on Monitor, where you can also pick the load: spin (default), heavy, or low (the power plan's maximum processor state capped while it runs, then put back). Not destructive.",
+    scope: "All cores, one at a time",
   },
   vmap: {
     desc: "Samples voltage, clock and temperature at idle, bursty, 1 to 4 thread and all-core load, to show which Shaper band each load lands in.",
@@ -122,18 +128,19 @@ const SUGGESTED = [
 
 export function Bench() {
   const tests = useStore((s) => s.tests);
-  const runs = useStore((s) => s.runs);
+  const allRuns = useStore((s) => s.runs);
+  const runs = allRuns.slice(0, 30);
   const ledgerError = useStore((s) => s.ledgerError);
   const progress = useStore((s) => s.progress);
   const mode = useStore((s) => s.prefs.mode);
   const profile = useStore(currentProfileId);
   const running = useStore(activeRun);
-  const [ask, setAsk] = useState<{ id: string; name: string } | null>(null);
+  const [ask, setAsk] = useState<{ id: string; name: string; params?: Record<string, unknown>; what?: string } | null>(null);
   const [wire, setWire] = useState<string | null>(null);
 
-  const request = (id: string, name: string) => {
-    if (mode === "approve") setAsk({ id, name });
-    else void startRun(id);
+  const request = (id: string, name: string, params?: Record<string, unknown>, what?: string) => {
+    if (mode === "approve") setAsk({ id, name, params, what });
+    else void startRun(id, params);
   };
   const liveFor = (testId: string): RunProgress | undefined => {
     let best: RunProgress | undefined;
@@ -143,6 +150,7 @@ export function Bench() {
   const modeName = mode === "yolo" ? "YOLO" : mode === "auto" ? "Auto" : "Approve";
 
   const builtin = tests.data?.builtin ?? [];
+  const groups = groupTests(builtin);
   const recipes: Recipe[] = tests.data?.recipes ?? [];
   const suggestions = SUGGESTED.filter((s) => !recipes.some((r) => norm(r.tool).includes(s.match) || norm(r.id).includes(s.match.replace(/\s+/g, "-"))));
 
@@ -155,33 +163,19 @@ export function Bench() {
         </span>
       </div>
 
-      <section aria-label="Built-in tests" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div className="panel-h" style={{ alignItems: "baseline" }}>
-          <h2>Built-in tests</h2>
-          <span className="note">These catch faults and name cores. Real stress validation stays with the external tools below.</span>
-        </div>
-        {!tests.loaded && <Loading what="tests" />}
-        {tests.error && <Unavailable what="Test list" reason={tests.error} />}
-        <div className="cards">
-          {builtin.map((d) => (
-            <BuiltinCard key={d.id} def={d} runs={runs} live={liveFor(d.id)} anyRunning={running !== null} onRun={request} />
-          ))}
-        </div>
-      </section>
-
       {ask && (
         <section className="approval" aria-label="Approval" role="alertdialog" aria-labelledby="ask-title">
           <strong id="ask-title" style={{ fontWeight: 600 }}>
-            Approve mode: start “{ask.name}”{profile ? ` on ${profile}` : ""}?
+            Approve mode: start “{ask.name}”{profile ? ` on ${profile}` : ""}{ask.what ? `, ${ask.what}` : ""}?
           </strong>
           <span className="grow">The agent asks before every test in Approve mode. Auto and YOLO start it straight away.</span>
           <button
             type="button"
             className="cb-btn cb-primary"
             onClick={() => {
-              const id = ask.id;
+              const { id, params } = ask;
               setAsk(null);
-              void startRun(id);
+              void startRun(id, params);
             }}
           >
             Start
@@ -191,6 +185,51 @@ export function Bench() {
           </button>
         </section>
       )}
+
+      <section aria-label="Built-in tests" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div className="panel-h" style={{ alignItems: "baseline" }}>
+          <h2>Built-in tests</h2>
+          <span className="note">These catch faults and name cores. Real stress validation stays with the external tools below.</span>
+        </div>
+        {!tests.loaded && <Loading what="tests" />}
+        {tests.error && <Unavailable what="Test list" reason={tests.error} />}
+        <div className="cards">
+          {groups.quick.map((d) => (
+            <BuiltinCard key={d.id} def={d} runs={allRuns} live={liveFor(d.id)} anyRunning={running !== null} onRun={(id, name) => request(id, name)} />
+          ))}
+        </div>
+      </section>
+
+      {groups.soak.length > 0 && (
+        <section aria-label="Overnight soaks" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div className="panel-h" style={{ alignItems: "baseline" }}>
+            <h2>Overnight soaks</h2>
+            <span className="note">Long runs for faults that show up at idle and light load. The PC is kept awake while one runs (the screen may turn off). Each cycle is logged to disk, so after a freeze the last line says what was running.</span>
+          </div>
+          <div className="cards soak-cards">
+            {groups.soak.map((d) => (
+              <SoakCard key={d.id} def={d} runs={allRuns} recipes={recipes} live={liveFor(d.id)} anyRunning={running !== null} onRun={request} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section aria-label="Memory" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div className="panel-h" style={{ alignItems: "baseline" }}>
+          <h2>Memory</h2>
+        </div>
+        {groups.memory.length > 0 ? (
+          <div className="cards">
+            {groups.memory.map((d) => (
+              <BuiltinCard key={d.id} def={d} runs={allRuns} live={liveFor(d.id)} anyRunning={running !== null} onRun={(id, name) => request(id, name)} />
+            ))}
+          </div>
+        ) : (
+          <div className="panel soak-memory">
+            <p>Memory tests come with the RAM work (TestMem5-style recipes, DIMM-temperature-guarded soaks).</p>
+          </div>
+        )}
+      </section>
 
       <section className="panel" aria-label="External tools">
         <div className="panel-h" style={{ alignItems: "baseline" }}>
@@ -223,7 +262,7 @@ export function Bench() {
                     </td>
                     <td className="mono note">{r.id}</td>
                     <td className="note" style={{ fontSize: 13 }}>
-                      {lastText(lastRunFor(runs, [r.tool, r.id]))}
+                      {lastText(lastRunFor(allRuns, [r.tool, r.id]))}
                     </td>
                     <td style={{ textAlign: "right" }} className="nowrap">
                       <button

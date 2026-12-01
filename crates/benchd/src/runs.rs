@@ -27,6 +27,12 @@ pub struct ActiveRun {
     pub deadline: Instant,
     /// The last progress the runner reported, used to describe a forced stop.
     pub last: Option<RunProgress>,
+    /// The external recipe the run launches: its own id for a recipe run, the `recipe` param of `soak_heavy`. Editing it while it
+    /// runs is refused.
+    pub recipe: Option<String>,
+    /// `tune.live` as read just before the runner was asked to start (CO, PBO, Shaper, or the reason each is missing),
+    /// written into the run's ledger row as `data.live_tune` so a run records what the chip really ran, not only the profile tag.
+    pub live_tune: Option<serde_json::Value>,
 }
 
 /// A reservation of the single run slot. Obtained before the runner is asked to start anything, so two
@@ -73,9 +79,31 @@ impl RunGate {
             started: now,
             deadline: now + max_duration + Duration::from_secs(limits::RUN_DEADLINE_GRACE_SECS),
             last: None,
+            recipe: None,
+            live_tune: None,
         });
         g.early_terminal.clear();
         Ok(Reservation(g.token))
+    }
+
+    /// Say which external recipe the reserved run launches (see [`ActiveRun::recipe`]).
+    pub fn note_recipe(&self, r: &Reservation, recipe: &str) {
+        let mut g = self.st.lock().unwrap();
+        if g.token == r.0 {
+            if let Some(a) = g.active.as_mut() {
+                a.recipe = Some(recipe.to_string());
+            }
+        }
+    }
+
+    /// Keep the `tune.live` snapshot taken at run start (see [`ActiveRun::live_tune`]).
+    pub fn note_live(&self, r: &Reservation, live: serde_json::Value) {
+        let mut g = self.st.lock().unwrap();
+        if g.token == r.0 {
+            if let Some(a) = g.active.as_mut() {
+                a.live_tune = Some(live);
+            }
+        }
     }
 
     /// The runner started the run. If it already reported a terminal state, the slot is freed at once and `false` is returned.

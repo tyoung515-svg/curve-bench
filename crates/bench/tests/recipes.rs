@@ -269,7 +269,7 @@ fn bench_tests_lists_builtins_and_stored_recipes() {
     h.runner.recipe_save(h.recipe("aa", "done", &[]), "mode:yolo").unwrap();
     let t = h.runner.tests();
     let ids: Vec<_> = t.builtin.iter().map(|d| d.id.as_str()).collect();
-    assert_eq!(ids, vec!["catch", "screen", "idle", "vmap"]);
+    assert_eq!(ids, vec!["catch", "screen", "idle", "vmap", "probe", "soak_light", "soak_idle", "soak_heavy"]);
     let rids: Vec<_> = t.recipes.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(rids, vec!["aa", "zz"]);
     assert_eq!(t.recipes[0].approved_by.as_deref(), Some("mode:yolo"));

@@ -27,6 +27,21 @@ pub const MAX_INFLIGHT_PER_CLIENT: usize = 16;
 pub const MAX_RECIPE_TIMEOUT_MIN: u32 = 24 * 60;
 /// Backstop for built-in tests, which carry no timeout of their own: benchd stops the run after this many minutes.
 pub const BUILTIN_RUN_CAP_MIN: u64 = 6 * 60;
+/// The same backstop for the overnight soaks (`soak_light`, `soak_idle`, `soak_heavy`): their longest run, 16 hours, plus half an hour.
+/// The runner ends a soak at its own clock; this only guarantees that a soak whose runner hangs is stopped.
+pub const SOAK_RUN_CAP_MIN: u64 = 16 * 60 + 30;
+
+/// The ids of the overnight soaks.
+pub const SOAK_TESTS: [&str; 3] = ["soak_light", "soak_idle", "soak_heavy"];
+
+/// Backstop (seconds) for a built-in test: 6 hours, 16.5 hours for an overnight soak.
+pub fn builtin_cap_secs(test: &str) -> u64 {
+    if SOAK_TESTS.contains(&test) {
+        SOAK_RUN_CAP_MIN * 60
+    } else {
+        BUILTIN_RUN_CAP_MIN * 60
+    }
+}
 /// After a run's deadline benchd waits this long for the runner to stop on its own before it calls stop.
 pub const RUN_DEADLINE_GRACE_SECS: u64 = 60;
 /// Who may approve a recipe (CONTRACTS `bench.recipe_save`).
@@ -36,7 +51,7 @@ pub const APPROVERS: [&str; 2] = ["user", "mode:yolo"];
 
 /// The only commands benchd will ever put on the bridge's stdin. READ commands plus `hello`/`quit`.
 /// The same list is enforced inside cb-bridge, which answers anything else with `refused`.
-pub const BRIDGE_ALLOWLIST: [&str; 7] = ["hello", "probe", "sensors", "co_read", "pbo_read", "shaper_read", "quit"];
+pub const BRIDGE_ALLOWLIST: [&str; 8] = ["hello", "probe", "sensors", "co_read", "pbo_read", "shaper_read", "status", "quit"];
 
 pub fn bridge_cmd_allowed(cmd: &str) -> bool {
     BRIDGE_ALLOWLIST.contains(&cmd)
@@ -45,7 +60,7 @@ pub fn bridge_cmd_allowed(cmd: &str) -> bool {
 // ---------- method classes ----------
 
 /// Methods v1 serves. Anything else is classified by `classify_method`.
-pub const SERVED_METHODS: [&str; 15] = [
+pub const SERVED_METHODS: [&str; 18] = [
     "system.info",
     "sensors.snapshot",
     "sensors.subscribe",
@@ -61,6 +76,9 @@ pub const SERVED_METHODS: [&str; 15] = [
     "bench.recipe_save",
     "ledger.query",
     "ledger.append",
+    "status.get",
+    "status.subscribe",
+    "gpu.memory",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -206,13 +224,13 @@ mod tests {
 
     #[test]
     fn allowlist_is_exactly_the_contract_set() {
-        for c in ["hello", "probe", "sensors", "co_read", "pbo_read", "shaper_read", "quit"] {
+        for c in ["hello", "probe", "sensors", "co_read", "pbo_read", "shaper_read", "status", "quit"] {
             assert!(bridge_cmd_allowed(c), "{c}");
         }
-        for c in ["set_co", "write", "smu_send", "co_write", "pbo_write", "shaper_write", "raw_smn", "exec", "", "HELLO", "sensors ", "quit\n"] {
+        for c in ["set_co", "write", "smu_send", "co_write", "pbo_write", "shaper_write", "raw_smn", "exec", "", "HELLO", "sensors ", "quit\n", "status.set", "hwinfo_restart", "restart_hwinfo"] {
             assert!(!bridge_cmd_allowed(c), "{c:?} must be refused");
         }
-        assert_eq!(BRIDGE_ALLOWLIST.len(), 7);
+        assert_eq!(BRIDGE_ALLOWLIST.len(), 8);
     }
 
     #[test]
@@ -227,6 +245,7 @@ mod tests {
         for m in [
             "system.info", "sensors.snapshot", "sensors.subscribe", "sensors.stats", "sensors.reset_stats", "tune.live", "tune.bios",
             "events.list", "events.subscribe", "bench.tests", "bench.run", "bench.stop", "bench.recipe_save", "ledger.query", "ledger.append",
+            "status.get", "status.subscribe", "gpu.memory",
         ] {
             assert_eq!(classify_method(m), MethodClass::Served, "{m}");
         }
@@ -240,6 +259,10 @@ mod tests {
             assert_eq!(classify_method(m), MethodClass::RawHardware("no_raw_hardware_access"), "{m}");
         }
         assert_eq!(classify_method("what.ever"), MethodClass::Unknown);
+        // there is no way to act on HWiNFO or any other program from here: the status methods only read
+        for m in ["hwinfo.restart", "status.set", "status.fix"] {
+            assert_eq!(classify_method(m), MethodClass::Unknown, "{m}");
+        }
         assert_eq!(classify_method(""), MethodClass::Unknown);
     }
 
@@ -252,6 +275,20 @@ mod tests {
         assert_eq!(e.data["limit"], "sensors.min_interval_ms");
         assert!(check_sensor_interval(0).is_err());
         assert_eq!(check_sensor_interval(MAX_SENSOR_INTERVAL_MS + 1).unwrap_err().code, crate::rpc::INVALID_PARAMS);
+    }
+
+    #[test]
+    fn a_soak_gets_a_longer_backstop_than_the_other_builtin_tests() {
+        for t in ["catch", "screen", "idle", "vmap", "probe"] {
+            assert_eq!(builtin_cap_secs(t), 6 * 3600, "{t}");
+        }
+        for t in SOAK_TESTS {
+            assert_eq!(builtin_cap_secs(t), (16 * 60 + 30) * 60, "{t}");
+        }
+        // the longest soak the runner accepts (16 h) fits under the backstop, and the two lists of soak ids are the same list
+        assert!(builtin_cap_secs("soak_light") > 16 * 3600);
+        assert_eq!(SOAK_TESTS, cb_bench::soak::SOAK_IDS);
+        assert_eq!(SOAK_RUN_CAP_MIN, (cb_bench::soak::MAX_HOURS as u64) * 60 + 30);
     }
 
     #[test]

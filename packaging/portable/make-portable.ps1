@@ -1,6 +1,6 @@
 # Builds the portable (no installer) Curve Bench preview into dist\curve-bench-<version>-preview-win64.zip
 # Run from anywhere in Windows PowerShell 5.1 or PowerShell 7. Needs: Rust (stable), Node 20+, .NET Framework 4.8 (in-box).
-param([string]$Version = '0.1.0')
+param([string]$Version = '0.2.0')
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $name = "curve-bench-$Version-preview-win64"

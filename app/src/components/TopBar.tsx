@@ -1,5 +1,7 @@
+import { profileName } from "../lib/ledgerview";
 import type { Route } from "../lib/route";
 import { ALARM_LABEL, setDemo, setPrefs, setUi, useStore, worstLevel, type Mode } from "../lib/store";
+import { StatusLamps } from "./StatusPanel";
 
 const MODES: { id: Mode; label: string; tip: string }[] = [
   { id: "approve", label: "Approve", tip: "Ask before every test" },
@@ -7,10 +9,12 @@ const MODES: { id: Mode; label: string; tip: string }[] = [
   { id: "yolo", label: "YOLO", tip: "Start anything inside the hard limits without asking" },
 ];
 
-const NAV: { id: Route; label: string }[] = [
+const NAV: { id: Route; label: string; preview?: boolean }[] = [
   { id: "monitor", label: "Monitor" },
   { id: "tune", label: "Tune" },
   { id: "bench", label: "Bench" },
+  { id: "memory", label: "Memory", preview: true },
+  { id: "ledger", label: "Ledger", preview: true },
 ];
 
 export function TopBar({ route }: { route: Route }) {
@@ -23,7 +27,7 @@ export function TopBar({ route }: { route: Route }) {
   const alarm = worstLevel(events);
   const label = known ? ALARM_LABEL[alarm] : "No data";
   const status = typeof profile?.data?.status === "string" ? profile.data.status : null;
-  const profileId = profile?.id ?? profile?.profile ?? null;
+  const profileId = profile ? profileName(profile) : null;
 
   return (
     <header className="bar">
@@ -47,14 +51,13 @@ export function TopBar({ route }: { route: Route }) {
         {NAV.map((n) => (
           <a key={n.id} className={`cb-nav${route === n.id ? " cb-nav-on" : ""}`} href={`#/${n.id}`} aria-current={route === n.id ? "page" : undefined}>
             {n.label}
+            {n.preview && (
+              <span className="preview-badge" title="Preview: works, but its layout and storage may still change">
+                Preview
+              </span>
+            )}
           </a>
         ))}
-        <span className="cb-nav cb-nav-off" aria-disabled="true" title="Not in this version">
-          Memory
-        </span>
-        <span className="cb-nav cb-nav-off" aria-disabled="true" title="Not in this version">
-          Ledger
-        </span>
       </nav>
       <div className="spacer" />
       <div className="bar-right">
@@ -78,6 +81,7 @@ export function TopBar({ route }: { route: Route }) {
             </button>
           ))}
         </div>
+        <StatusLamps />
         <button
           type="button"
           className="cb-btn lamp-btn"

@@ -1,0 +1,35 @@
+{
+ "secs_per_core": 15,
+ "load": "2 threads (both SMT siblings), spin, max processor state 50 %, pinned",
+ "profile": "C11",
+ "load_kind": "low",
+ "max_cpu_state_pct": 50,
+ "cores": [
+  {
+   "core": 0,
+   "samples": 10,
+   "eff_mhz": 2890,
+   "clock_mhz": 2900,
+   "usage_pct": 99.6,
+   "usage_min_pct": 99.3,
+   "vid_v": 1.122,
+   "power_w": 1.9,
+   "tctl_c": 48,
+   "ccd_temp_c": 46,
+   "vcore_v": 1.284
+  },
+  {
+   "core": 1,
+   "samples": 10,
+   "eff_mhz": 2897,
+   "clock_mhz": 2900,
+   "usage_pct": 99.8,
+   "usage_min_pct": 99.5,
+   "vid_v": 1.115,
+   "power_w": 2,
+   "tctl_c": 49,
+   "ccd_temp_c": 47,
+   "vcore_v": 1.281
+  }
+ ]
+}

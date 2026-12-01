@@ -2,6 +2,8 @@
 
 use crate::topology::Topology;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Where the external tools live. User-configurable; nothing here is specific to one PC.
@@ -45,6 +47,12 @@ pub struct BenchConfig {
     /// blind, so a load test must not carry on. The clock starts when the run starts.
     pub sensors_lost_after: Duration,
     pub tool_paths: ToolPaths,
+    /// Length of one "hour" of an overnight soak's `hours` param: 3600 s in production; tests shrink it (`until` is real clock time).
+    pub soak_hour: Duration,
+    /// How many CCDs the CPU has (`system.info` `cpu.ccds`); 0 = not known yet. The core probe needs it to pick each core's own CCD
+    /// temperature (`ccd = core / cores_per_ccd`, see `probe::ccd_of_core`). Shared and atomic so benchd can fill it in once it has
+    /// asked the bridge, after the runner was built; a plan reads it when it is built.
+    pub ccd_count: Arc<AtomicU32>,
 }
 
 impl BenchConfig {
@@ -62,7 +70,18 @@ impl BenchConfig {
             tctl_stop_c: Some(95.0),
             sensors_lost_after: Duration::from_secs(5),
             tool_paths: ToolPaths::from_env(),
+            soak_hour: Duration::from_secs(3600),
+            ccd_count: Arc::new(AtomicU32::new(0)),
         }
+    }
+
+    /// The CCD count, 0 when unknown.
+    pub fn ccds(&self) -> u32 {
+        self.ccd_count.load(Ordering::Relaxed)
+    }
+
+    pub fn set_ccds(&self, n: u32) {
+        self.ccd_count.store(n, Ordering::Relaxed);
     }
 
     /// `%ProgramData%\CurveBench` on Windows, `/var/lib/curve-bench` elsewhere.

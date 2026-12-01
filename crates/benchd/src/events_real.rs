@@ -18,7 +18,7 @@ use cb_events::{AnalyzerConfig, LogSource, ProfileTag, SourceError, Watcher};
 use cb_types::{Event, EventKind};
 use chrono::{DateTime, Duration as ChronoDuration, FixedOffset, Utc};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// How far back the live watcher reads when benchd starts.
@@ -56,9 +56,15 @@ struct Inner {
     offset: Option<FixedOffset>,
     lookback: ChronoDuration,
     stop: AtomicBool,
+    /// What the live watch is doing, for the status lamp.
+    health: Mutex<EventsHealth>,
 }
 
 impl Inner {
+    fn set_health(&self, h: EventsHealth) {
+        *self.health.lock().unwrap_or_else(|e| e.into_inner()) = h;
+    }
+
     fn profile_tag(&self) -> ProfileTag {
         let Some(ledger) = &self.ledger else { return ProfileTag::None };
         match ledger.profile_timeline() {
@@ -105,7 +111,14 @@ impl CbEventSource {
     /// `ledger`: where events are stored and the profile tag comes from. `None` = no storage and no tag.
     pub fn new(make_log: LogFactory, ledger: Option<Arc<CbLedger>>) -> Self {
         CbEventSource {
-            inner: Arc::new(Inner { make_log, ledger, offset: None, lookback: ChronoDuration::days(STARTUP_LOOKBACK_DAYS), stop: AtomicBool::new(false) }),
+            inner: Arc::new(Inner {
+                make_log,
+                ledger,
+                offset: None,
+                lookback: ChronoDuration::days(STARTUP_LOOKBACK_DAYS),
+                stop: AtomicBool::new(false),
+                health: Mutex::new(EventsHealth::Unsupported("the live event watch has not been started".into())),
+            }),
             subscribed: AtomicBool::new(false),
         }
     }
@@ -186,10 +199,16 @@ impl EventSource for CbEventSource {
             return; // single sink, set once
         }
         let inner = self.inner.clone();
+        let for_error = self.inner.clone();
         let spawned = std::thread::Builder::new().name("benchd-events".into()).spawn(move || watch(inner, sink));
         if let Err(e) = spawned {
             log_error!("events: cannot start the event watch thread: {e}");
+            for_error.set_health(EventsHealth::Stopped(format!("the watch thread could not start ({e})")));
         }
+    }
+
+    fn health(&self) -> EventsHealth {
+        self.inner.health.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 }
 
@@ -199,6 +218,7 @@ fn watch(inner: Arc<Inner>, sink: EventSink) {
         Ok(l) => l,
         Err(e) => {
             log_warn!("events: the live event watch did not start (cannot open the event log: {e}); events.list still works");
+            inner.set_health(EventsHealth::Stopped(format!("cannot open the Windows event log: {e}")));
             return;
         }
     };
@@ -212,7 +232,13 @@ fn watch(inner: Arc<Inner>, sink: EventSink) {
             }
             log_info!("events: watching; {} event(s) in the last {} days stored in the ledger", backlog.len(), inner.lookback.num_days());
         }
-        Err(e) => log_warn!("events: could not read the backlog: {e}"),
+        Err(e) => {
+            log_warn!("events: could not read the backlog: {e}");
+            inner.set_health(EventsHealth::Watching { error: Some(format!("could not read the backlog: {e}")) });
+        }
+    }
+    if matches!(*inner.health.lock().unwrap_or_else(|e| e.into_inner()), EventsHealth::Unsupported(_)) {
+        inner.set_health(EventsHealth::Watching { error: None });
     }
     let mut profile_read = Instant::now();
     let mut failing = false;
@@ -224,6 +250,7 @@ fn watch(inner: Arc<Inner>, sink: EventSink) {
         let started = Instant::now();
         match w.step(POLL, Utc::now()) {
             Ok(events) => {
+                inner.set_health(EventsHealth::Watching { error: None });
                 if failing {
                     log_info!("events: the event log is readable again");
                     failing = false;
@@ -234,6 +261,7 @@ fn watch(inner: Arc<Inner>, sink: EventSink) {
                 }
             }
             Err(e) => {
+                inner.set_health(EventsHealth::Watching { error: Some(format!("{e}")) });
                 if !failing {
                     log_warn!("events: live read failed, retrying every 5 s: {e}");
                     failing = true;
@@ -420,7 +448,54 @@ mod tests {
     #[test]
     fn the_live_watch_does_not_start_when_the_log_cannot_be_opened() {
         let s = CbEventSource::new(Arc::new(|| Err(SourceError("nope".into()))), None);
+        // before anyone subscribed there is no watch to report on
+        assert!(matches!(s.health(), EventsHealth::Unsupported(_)));
         s.subscribe(Arc::new(|_| panic!("no events can come from a log that did not open")));
         std::thread::sleep(Duration::from_millis(200));
+        // the status lamp says so: a fault (the watch is not running), with the reason
+        match s.health() {
+            EventsHealth::Stopped(why) => assert!(why.contains("cannot open the Windows event log") && why.contains("nope"), "{why}"),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_watch_reports_watching_then_failing_reads_then_recovery() {
+        /// A source whose live reads fail while `broken` is set.
+        struct Flaky {
+            broken: Arc<std::sync::atomic::AtomicBool>,
+        }
+        impl LogSource for Flaky {
+            fn query(&mut self, _since: Option<DateTime<Utc>>) -> Result<Vec<String>, SourceError> {
+                Ok(vec![])
+            }
+            fn poll(&mut self, _timeout: Duration) -> Result<Vec<String>, SourceError> {
+                if self.broken.load(Ordering::SeqCst) {
+                    Err(SourceError("RPC server unavailable".into()))
+                } else {
+                    Ok(vec![])
+                }
+            }
+        }
+        let broken = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let b2 = broken.clone();
+        let s = CbEventSource::new(Arc::new(move || Ok(Box::new(Flaky { broken: b2.clone() }) as Box<dyn LogSource>)), None);
+        s.subscribe(Arc::new(|_| {}));
+        let wait_for = |want: &dyn Fn(&EventsHealth) -> bool| {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while Instant::now() < deadline {
+                if want(&s.health()) {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            false
+        };
+        assert!(wait_for(&|h| *h == EventsHealth::Watching { error: None }), "{:?}", s.health());
+        broken.store(true, Ordering::SeqCst);
+        assert!(wait_for(&|h| matches!(h, EventsHealth::Watching { error: Some(e) } if e.contains("RPC server unavailable"))), "{:?}", s.health());
+        broken.store(false, Ordering::SeqCst);
+        assert!(wait_for(&|h| *h == EventsHealth::Watching { error: None }), "recovers by itself: {:?}", s.health());
+        drop(s);
     }
 }
