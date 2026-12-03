@@ -1,6 +1,59 @@
 # Changelog
 
-All versions are previews. Windows 11 only. Tested on one machine: Ryzen 9 9950X on an ASUS ROG STRIX X870-F GAMING WIFI.
+All versions are previews.
+
+## 0.3.0-preview
+
+Still read-only: nothing is written to the SMU, the BIOS or any fan header.
+
+### No more extra programs on Windows
+- **Built-in hardware bridge.** The helper now reads the hardware itself through the PawnIO driver. HWiNFO, LibreHardwareMonitor, ZenStates-Core and .NET are no longer needed. The only thing to install besides Curve Bench is PawnIO (<https://pawnio.eu>). The five PawnIO modules it uses ship in the `pawnio` folder, with their LGPL-2.1 licence and source.
+- **What it reads:**
+  - From the SMU: Curve Optimizer per core and the PBO scalar; the core map comes from the fuses, so CPUs with 6-core CCDs work.
+  - From the PM table: FCLK, UCLK and MCLK, SoC and MISC voltages; on Ryzen 9000 (table 0x620205) also the package VID and per-core temperature, power and voltage.
+  - Tctl and CCD temperatures, package power, and effective clock per core: the busier thread's, from APERF, as HWiNFO measures it.
+  - DIMM temperatures (SPD5118 over SMBus).
+  - Drive temperatures and lifetime read and write totals.
+  - NVIDIA GPUs through NVML, Intel Arc GPUs through Level Zero.
+  - The values were checked against HWiNFO on a Ryzen 9 9950X; they match to within about 1 °C, and the VID to within 5 mV.
+- **Per-core VID without HWiNFO** on Ryzen 9000 with all cores enabled. A loaded core reads the package VID, the same number HWiNFO shows for every core. An idle core reads its own lower voltage. A spin core probe on the 9950X gave every core a VID from the SMU; on the cores that ran the same clock as an earlier probe with HWiNFO, the VID was within 5 mV.
+- **Optional plug-in for fans and board sensors.** The old sensor bridge (`cb-bridge`, LibreHardwareMonitor and HWiNFO on .NET Framework 4.8) is now a plug-in: it only adds readings the built-in bridge does not have. On boards without a built-in profile these are fans, the pump, motherboard temperature and Vcore; with HWiNFO running it also adds memory timings and DIMM PMIC rails. It is in the `cb-bridge` folder; delete the folder to run without it. A slow plug-in never holds up the monitor.
+- **Board support:**
+  - Built-in Super I/O profile for the MSI B850M GAMING PLUS WIFI6E (NCT6687D-R): fans and board voltages without the plug-in.
+  - A board guide in `docs/boards/`.
+- **Intel CPUs (first support):** per-core and package temperatures, package and integrated-GPU power, and effective clocks. Tested on a Core Ultra 7 258V (Lunar Lake). Curve Optimizer and PBO stay AMD-only.
+
+### Linux (first build, from source)
+- No package yet: build from source (see the README). The systemd unit in `packaging/linux` has not been tested yet.
+- benchd runs on Linux and reads:
+  - Curve Optimizer and the PBO scalar through the `ryzen_smu` kernel module.
+  - FCLK, UCLK and MCLK, SoC and MISC voltages from the PM table.
+  - Effective clocks from APERF.
+  - Fans, Vcore and motherboard temperature through `nct6775`.
+  - NVIDIA GPUs through NVML.
+- Events from the kernel journal:
+  - machine checks (corrected and uncorrected);
+  - EDAC memory errors;
+  - boots that ended without a clean shutdown;
+  - NVIDIA Xid driver faults (new event kind `gpu_xid`).
+- Stress recipes for `stress-ng` (all cores, or one core at a time). External tools run as the desktop user, never as root.
+- Tested on CachyOS with the 9950X and X870-F; CO and scalar match what the BIOS has set.
+
+### LLM bench
+- Measures how fast the PC runs a language model, so a CPU, memory or GPU tune can be judged on a real workload.
+  - A built-in, pinned model (Qwen3.5-0.8B, downloaded only when asked), or a link to your own llama.cpp server.
+  - Prefill and decode tok/s, time to first token, watts, J per token, effective memory bandwidth and its use of the peak.
+  - Electricity cost per 1M tokens at your $/kWh.
+- The "AI workload" card on the Bench page. Details in `docs/LLM-BENCH.md`.
+
+### Fixes
+- About one sensor snapshot in three lost the package power, effective clocks and usage when two snapshots were asked for back to back.
+- In the combined mode, a timeout killed the plug-in while it was still starting. It restarted every few seconds and never added a reading.
+- The Fan panel no longer says the board reports no fans while it lists them.
+- The portable zip uses `/` in its file names, so it unpacks correctly outside Windows.
+
+### Not yet tried on real hardware
+- The Linux systemd service and any Linux package.
 
 ## 0.2.0-preview
 

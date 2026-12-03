@@ -113,6 +113,8 @@ fn committed_layouts_are_what_the_generator_makes() {
         let committed = Layout::from_json(&std::fs::read_to_string(repo_file(file)).unwrap()).unwrap();
         // the verified-by-a-human claims are added by hand when the layout is committed
         fresh.verified = committed.verified.clone();
+        // the generator stamps its own version; a version bump alone does not make a layout stale
+        fresh.source.tool = committed.source.tool.clone();
         assert_eq!(fresh, committed, "{file} is stale: regenerate with cb-bios gen-layout");
     }
 }

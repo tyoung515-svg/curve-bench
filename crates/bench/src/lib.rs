@@ -29,6 +29,8 @@ pub mod shipped;
 pub mod soak;
 pub mod spawn;
 pub mod topology;
+#[cfg(target_os = "linux")]
+pub mod usersession;
 pub mod util;
 pub mod vmap;
 #[cfg(windows)]

@@ -40,6 +40,8 @@ impl Benchd {
             // the shipped recipes are installed only for tools the environment names; a test must not depend on this PC's
             .env_remove("CB_CORECYCLER_DIR")
             .env_remove("CB_CINEBENCH_R23_EXE")
+            // nor on PawnIO being installed: with the native bridge on, a PC with PawnIO answers "up" even unelevated
+            .env("CB_NATIVE_BRIDGE", "0")
             .args(["run", "--console", "--pipe-name", pipe, "--data-dir"])
             .arg(data)
             .args(mode)
@@ -459,7 +461,7 @@ fn the_cli_refuses_to_run_without_console_and_knows_its_commands() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("unknown option"));
     let out = Command::new(exe).arg("version").output().unwrap();
-    assert!(String::from_utf8_lossy(&out.stdout).starts_with("benchd 0.2.0-preview"));
+    assert!(String::from_utf8_lossy(&out.stdout).starts_with(concat!("benchd ", env!("CARGO_PKG_VERSION"))));
     // `service` started from a console must fail cleanly (it is the SCM's entry point), not register anything
     let out = Command::new(exe).arg("service").output().unwrap();
     assert!(!out.status.success());

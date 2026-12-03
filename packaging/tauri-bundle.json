@@ -4,6 +4,7 @@
     "targets": ["nsis"],
     "resources": {
       "../../target/installer-stage/benchd.exe": "benchd.exe",
+      "../../target/installer-stage/pawnio/*": "pawnio/",
       "../../target/installer-stage/cb-bridge/*": "cb-bridge/",
       "../../target/installer-stage/layouts/*": "layouts/"
     },

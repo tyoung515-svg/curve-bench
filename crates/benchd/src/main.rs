@@ -24,6 +24,10 @@ USAGE
   benchd install [--owner-sid SID] [--dry-run] [--no-start]
   benchd uninstall [--dry-run]
   benchd version
+  benchd llm-bench [--mode cpu|gpu|both|split] [--download] [--url http://127.0.0.1:PORT] [--runs N]
+                   [--prefill-tokens N] [--decode-tokens N] [--model F.gguf] [--server PATH] [--models-dir DIR] [--json]
+                   [--price-kwh 0.15]  (adds electricity $ per 1M input / cached / output tokens)
+                   LLM bench (docs/LLM-BENCH.md): the built-in model, or --url to link your own server
 
 run --console options
   --pipe-name NAME        Windows pipe, default \\\\.\\pipe\\curve-bench (use \\\\.\\pipe\\curve-bench-test-<pid> for tests)
@@ -66,6 +70,61 @@ fn main() -> ExitCode {
         Some("service") => cmd_service(),
         Some("install") => cmd_install(&args[1..]),
         Some("uninstall") => cmd_uninstall(&args[1..]),
+        Some("llm-bench") => cmd_llm_bench(&args[1..]),
+        #[cfg(windows)]
+        Some("lz-probe") => {
+            // read-only bring-up check of the Intel Level Zero Sysman path: two samples one second apart (usage / power are deltas)
+            match benchd::win_levelzero::global() {
+                Ok(l) => {
+                    print!("{}", l.report());
+                    for pass in 0..2 {
+                        if pass == 1 {
+                            std::thread::sleep(std::time::Duration::from_secs(1));
+                        }
+                        for r in l.readings(0) {
+                            println!("  [{pass}] {} = {} {}  ({})", r["id"].as_str().unwrap_or(""), r["value"], r["unit"].as_str().unwrap_or(""), r["device"].as_str().unwrap_or(""));
+                        }
+                    }
+                }
+                Err(e) => println!("Level Zero: {e}"),
+            }
+            Ok(())
+        }
+        #[cfg(windows)]
+        Some("smu-probe") => {
+            // read-only bring-up check of the PawnIO SMU path: benchd smu-probe <cores> <ccds>
+            let n = |i: usize, d: u32| args.get(i).and_then(|v| v.parse().ok()).unwrap_or(d);
+            if benchd::intel_core::is_intel() {
+                // Intel: no SMU; show what the IntelMSR path reads instead (one sample; power needs two)
+                let cores: Vec<Vec<u32>> = (0..n(1, 8)).map(|c| vec![c]).collect();
+                match benchd::win_intel::IntelSensors::open(&cores) {
+                    Ok(i) => {
+                        print!("{}", i.report(&cores));
+                        for r in i.readings(&cores, &|v| v, 0) {
+                            println!("  {} = {} {}  {}", r["id"].as_str().unwrap_or(""), r["value"], r["unit"].as_str().unwrap_or(""), r["label"].as_str().unwrap_or(""));
+                        }
+                    }
+                    Err(e) => println!("IntelMSR: {e}"),
+                }
+            } else {
+                print!("{}", benchd::win_pawnio::probe_report(n(1, 16), n(2, 2)));
+            }
+            Ok(())
+        }
+        #[cfg(windows)]
+        Some("pm-dump") => {
+            // read-only: raw PM table samples for mapping a table layout. benchd pm-dump <samples> <interval ms> <out.jsonl>
+            let samples = args.get(1).and_then(|v| v.parse().ok()).unwrap_or(60);
+            let interval = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(1000);
+            let out = args.get(3).cloned().unwrap_or_else(|| "pm-dump.jsonl".into());
+            benchd::win_pawnio::pm_dump(samples, interval, std::path::Path::new(&out)).map(|s| print!("{s}"))
+        }
+        #[cfg(windows)]
+        Some("sio-probe") => {
+            // read-only bring-up check of the PawnIO LpcIO (Super I/O) path
+            print!("{}", benchd::win_lpcio::probe_report());
+            Ok(())
+        }
         Some("version") | Some("--version") | Some("-V") => {
             println!("benchd {}", benchd::VERSION);
             Ok(())
@@ -264,4 +323,70 @@ fn cmd_uninstall(args: &[String]) -> Result<(), String> {
 #[cfg(not(windows))]
 fn cmd_uninstall(_args: &[String]) -> Result<(), String> {
     Err("`uninstall` removes the Windows service. On Linux use systemctl and your package manager".into())
+}
+
+/// `benchd llm-bench`: the LLM bench from the command line (docs/LLM-BENCH.md). Runs as any user; no service needed.
+fn cmd_llm_bench(args: &[String]) -> Result<(), String> {
+    use benchd::llmbench::{self as lb, Params};
+    let f = Flags { args: args.to_vec() };
+    let json_out = f.switch("--json");
+    let mut say = |m: &str| {
+        if !json_out {
+            eprintln!("  {m}")
+        }
+    };
+    let num = |name: &str, v: Option<String>, d: usize| -> Result<usize, String> {
+        v.map(|x| x.parse().map_err(|_| format!("{name} needs a number"))).transpose().map(|o| o.unwrap_or(d))
+    };
+    let d = Params::default();
+    let p = Params {
+        runs: num("--runs", f.value("--runs")?, d.runs)?.max(1),
+        prefill_tokens: num("--prefill-tokens", f.value("--prefill-tokens")?, d.prefill_tokens)?,
+        decode_tokens: num("--decode-tokens", f.value("--decode-tokens")?, d.decode_tokens)?,
+    };
+    let o = lb::RunOpts {
+        mode: f.value("--mode")?,
+        url: f.value("--url")?,
+        model_name: f.value("--model-name")?,
+        model: f.value("--model")?.map(PathBuf::from),
+        models_dir: f.value("--models-dir")?.map(PathBuf::from),
+        server: f.value("--server")?.map(PathBuf::from),
+        download: f.switch("--download"),
+        params: p.clone(),
+    };
+    let results = lb::run(&o, &mut say)?;
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&serde_json::json!({ "llm_bench": results })).unwrap());
+        return Ok(());
+    }
+    println!();
+    println!("{:<8} {:>16} {:>12} {:>16} {:>10} {:>12} {:>11} {:>6} {:>12}", "target", "prefill tok/s", "TTFT ms", "decode tok/s", "watts", "tok/s/W", "eff. GiB/s", "MBU", "kWh/1M tok");
+    for r in &results {
+        let name = r.get("mode").and_then(|v| v.as_str()).unwrap_or("linked");
+        let cell = |k: &str, dp: usize| -> String {
+            let m = r.pointer(&format!("/result/{k}/median")).and_then(|v| v.as_f64());
+            let sp = r.pointer(&format!("/result/{k}/spread_pct")).and_then(|v| v.as_f64());
+            m.map_or("-".to_string(), |v| format!("{v:.dp$}{}", sp.map_or(String::new(), |s| format!(" ±{:.0}%", s / 2.0))))
+        };
+        let gbs = r.pointer("/result/decode_gibs_est").and_then(|v| v.as_f64()).map_or("-".to_string(), |g| format!("{g:.1}"));
+        let mbu = r.pointer("/result/mbu_pct_est").and_then(|v| v.as_f64()).map_or("-".to_string(), |m| format!("{m:.0}%"));
+        println!("{:<8} {:>16} {:>12} {:>16} {:>10} {:>12} {:>11} {:>6} {:>12}", name, cell("prefill_tps", 0), cell("ttft_ms", 0), cell("decode_tps", 1), cell("decode_power_w", 0), cell("decode_tps_per_w", 2), gbs, mbu, cell("decode_kwh_per_mtok", 3));
+    }
+    if let Some(price) = f.value("--price-kwh")?.map(|v| v.parse::<f64>().map_err(|_| "--price-kwh needs a number")).transpose()? {
+        println!("\nelectricity cost per 1M tokens at {price}/kWh (GPU board or CPU package energy only):");
+        println!("{:<8} {:>12} {:>14} {:>12}", "target", "input", "cached input", "output");
+        for r in &results {
+            let name = r.get("mode").and_then(|v| v.as_str()).unwrap_or("linked");
+            let d = |k: &str| r.pointer(&format!("/result/energy_kwh_per_mtok/{k}/median")).and_then(|v| v.as_f64()).map_or("-".to_string(), |kwh| format!("{:.4}", kwh * price));
+            println!("{:<8} {:>12} {:>14} {:>12}", name, d("input"), d("cached_input"), d("output"));
+        }
+    }
+    let what = if results.iter().any(|r| r["target"] == "linked") {
+        "linked server: its own model, comparable only with itself".to_string()
+    } else {
+        let models: Vec<&str> = results.iter().filter_map(|r| r.get("model").and_then(|m| m.as_str())).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+        format!("bench set {} ({})", lb::BENCH_SET, models.join(", "))
+    };
+    println!("\nmedian of {} runs (± = half the min-max spread); {what}.", p.runs);
+    Ok(())
 }

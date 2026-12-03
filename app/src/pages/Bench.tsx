@@ -4,6 +4,7 @@ import { dayTime } from "../lib/format";
 import { groupTests } from "../lib/soak";
 import { activeRun, currentProfileId, startRun, stopRun, useStore } from "../lib/store";
 import type { LedgerRow, Recipe, RunProgress, TestDef } from "../lib/types";
+import { LlmBenchCard } from "./LlmBenchCard";
 import { SoakCard } from "./SoakCard";
 
 /** Copy for the built-in tests. The contract has no description field yet. */
@@ -185,6 +186,14 @@ export function Bench() {
           </button>
         </section>
       )}
+
+      <section aria-label="LLM bench" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div className="panel-h" style={{ alignItems: "baseline" }}>
+          <h2>AI workload</h2>
+          <span className="note">How fast this PC runs a language model: the score for AI tuning. See docs/LLM-BENCH.md to link your own models.</span>
+        </div>
+        <LlmBenchCard />
+      </section>
 
       <section aria-label="Built-in tests" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div className="panel-h" style={{ alignItems: "baseline" }}>

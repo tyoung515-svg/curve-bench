@@ -63,6 +63,9 @@ pub async fn dispatch(d: &Arc<Daemon>, s: &Arc<Session>, method: &str, params: V
         "ledger.append" => ledger_append(d, &params).await,
         "status.get" => status_get(d, &params).await,
         "gpu.memory" => gpu_memory(d).await,
+        "gpu.info" => gpu_info().await,
+        "llm.bench.start" => llm_bench_start(&params),
+        "llm.bench.status" => Ok(crate::llmbench::job_status(&crate::llmbench::default_models_dir())),
         "status.subscribe" => {
             s.subscribe_status();
             Ok(json!({ "ok": true }))
@@ -420,4 +423,39 @@ async fn ledger_append(d: &Arc<Daemon>, params: &Value) -> RpcResult {
     let l = d.backends.ledger.clone();
     let id = blocking(move || l.append(row)).await?.map_err(RpcFail::from)?;
     Ok(json!({ "id": id }))
+}
+
+/// `gpu.info` (plan G1): NVIDIA power limits, pstate, throttle reasons, bus width and the peak-bandwidth estimate, read only.
+/// Linux reads NVML in-process; elsewhere the method answers an empty list (the Windows bridge has no such command yet).
+async fn gpu_info() -> RpcResult {
+    #[cfg(any(target_os = "linux", windows))]
+    {
+        let gpus = blocking(|| {
+            let g = crate::gpu_nvml::NvGpu::new();
+            (0..g.count()).map(|i| g.info(i)).collect::<Vec<_>>()
+        })
+        .await?;
+        Ok(json!({ "gpus": gpus }))
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    {
+        Ok(json!({ "gpus": [] }))
+    }
+}
+
+/// `llm.bench.start {mode?, url?, runs?, download?}` (docs/LLM-BENCH.md): starts the LLM bench in the background and returns at
+/// once; `llm.bench.status` reports progress and results. Read-only towards any model server; one bench at a time.
+fn llm_bench_start(params: &Value) -> RpcResult {
+    let s = |k: &str| params.get(k).and_then(Value::as_str).map(str::to_string);
+    let mut o = crate::llmbench::RunOpts { mode: s("mode"), url: s("url").filter(|u| !u.trim().is_empty()), download: params.get("download").and_then(Value::as_bool).unwrap_or(false), ..Default::default() };
+    if let Some(r) = params.get("runs").and_then(Value::as_u64) {
+        o.params.runs = (r as usize).clamp(1, 20);
+    }
+    if let Some(u) = &o.url {
+        if !u.starts_with("http://127.0.0.1") && !u.starts_with("http://localhost") {
+            return Err(RpcFail::invalid_params("llm.bench.start: url must be a local http://127.0.0.1 or http://localhost server"));
+        }
+    }
+    crate::llmbench::start_job(o).map_err(RpcFail::invalid_params)?;
+    Ok(json!({ "ok": true }))
 }

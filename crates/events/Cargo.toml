@@ -1,6 +1,6 @@
 [package]
 name = "cb-events"
-version = "0.2.0-preview"
+version = "0.3.0-preview"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "Curve Bench event watch: Windows event-log records (WHEA, unclean shutdown, power) to contract Events"

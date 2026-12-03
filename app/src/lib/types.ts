@@ -120,7 +120,8 @@ export type EventKind =
   | "temp_warn"
   | "temp_stop"
   | "dimm_temp"
-  | "bridge_down";
+  | "bridge_down"
+  | "gpu_xid";
 
 export interface CbEvent {
   id: string;

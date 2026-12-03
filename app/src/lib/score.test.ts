@@ -233,7 +233,7 @@ describe("without a VID", () => {
       expect(c.reasons.map((r) => r.text)).toContain(VID_MISSING_TEXT);
     }
     expect(text(s[3])).toMatch(/Without a VID nothing ranks the cores/);
-    expect(VID_MISSING_TEXT).toBe("VID not available (start HWiNFO with shared memory for per-core VID)");
+    expect(VID_MISSING_TEXT).toBe("VID not available (per-core VID comes from the SMU on supported CPUs, otherwise from HWiNFO with shared memory on)");
   });
 
   it("error history and stretching still hold", () => {

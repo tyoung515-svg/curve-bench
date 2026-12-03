@@ -227,7 +227,7 @@ fn set_status(list: &mut [Value], id: &str, state: &str, detail: &str, since: &s
 }
 
 const SMU_PARTIAL: &str = "CO read and PBO limits read work; Curve Shaper read is not supported on SMU 98.82.0. The BIOS settings do not provide it either.";
-const HWINFO_OFF: &str = "Not sharing: per-core VID needs HWiNFO with shared memory.";
+const HWINFO_OFF: &str = "Not sharing: memory timings and DIMM rails need HWiNFO with shared memory.";
 const HWINFO_STALE: &str = "HWiNFO's shared memory has not updated for over 15 minutes. The free version of HWiNFO stops sharing after 12 hours, or HWiNFO stopped polling.";
 const HWINFO_STOPPED: &str = "HWiNFO is running but stopped sharing. The free version stops after 12 hours; Shared Memory Support has to be switched on again.";
 

@@ -59,7 +59,7 @@ pub struct SystemInfo {
     pub os: String,
     pub caps: Caps,
     pub benchd_version: String,
-    /// "up" | "down" | "n/a" (Linux has no bridge)
+    /// "up" | "down" | "n/a" (no bridge in this build; Linux reports "up": benchd's in-process sysfs bridge)
     pub bridge: String,
 }
 
@@ -100,7 +100,8 @@ pub struct Reading {
     /// 0.2: `Some(true)` only on readings of an integrated GPU; absent otherwise (never `Some(false)` on the wire).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub integrated: Option<bool>,
-    /// 0.2 fix: where the value came from, `"lhm"` (LibreHardwareMonitor) or `"hwinfo"` (HWiNFO shared memory). Set only on readings where
+    /// 0.2 fix: where the value came from, `"lhm"` (LibreHardwareMonitor) or `"hwinfo"` (HWiNFO shared memory); on Linux
+    /// `"msr"` (APERF effective clocks) or `"pm_table"` (SMU PM table via ryzen_smu). Set only on readings where
     /// the origin changes what the number means (`cpu.core.<n>.eff_clock`, `cpu.core.<n>.vid`, `cpu.vid`); absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
@@ -189,7 +190,7 @@ pub enum Level { Ok, Warn, Fail }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum EventKind { WheaCorrected, WheaFatal, UncleanShutdown, TestFail, TempWarn, TempStop, DimmTemp, BridgeDown }
+pub enum EventKind { WheaCorrected, WheaFatal, UncleanShutdown, TestFail, TempWarn, TempStop, DimmTemp, BridgeDown, GpuXid }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Event {
@@ -361,6 +362,12 @@ pub struct BridgeStatusReport {
     #[serde(default)]
     pub pawnio_detail: Option<String>,
     pub hwinfo: HwinfoShmReport,
+    /// Which SMU driver `pawnio` describes: absent / "pawnio" (cb-bridge on Windows), "pawnio-intel" (benchd's own Windows
+    /// bridge on an Intel CPU, IntelMSR module, no SMU), "pawnio-native" (benchd's own Windows
+    /// bridge over PawnIO) or "ryzen_smu" (benchd's Linux bridge).
+    /// Old bridges omit it, so absent means PawnIO.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub driver: Option<String>,
 }
 
 /// HWiNFO's shared memory as the bridge sees it right now.

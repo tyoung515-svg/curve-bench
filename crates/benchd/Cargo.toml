@@ -1,6 +1,6 @@
 [package]
 name = "benchd"
-version = "0.2.0-preview"
+version = "0.3.0-preview"
 edition.workspace = true
 license.workspace = true
 description = "Curve Bench privileged helper: owns hardware access, enforces the v1 limits, serves the app's JSON-RPC"
@@ -33,6 +33,10 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 sha2 = "0.10"
 hex = "0.4"
 
+[target.'cfg(any(target_os = "linux", windows))'.dependencies]
+# NVIDIA GPU read-out (G1); loads libnvidia-ml / nvml.dll at runtime, absent driver = no GPU readings, not an error
+nvml-wrapper = "0.13"
+
 [target.'cfg(windows)'.dependencies]
 windows-service = "0.8"
 windows-sys = { version = "0.61", features = [
@@ -51,4 +55,5 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
 tempfile = "3"

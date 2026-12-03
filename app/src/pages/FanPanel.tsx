@@ -21,7 +21,7 @@ export function FanPanel() {
         In v1 Curve Bench only reads your fans; the board (BIOS) keeps running them. Fan control comes in v1.1. It is planned with a floor per fan, every fan and the pump
         at 100 % above 85 °C on any source, and control handed back to the BIOS curve if Curve Bench exits or stops answering.
       </p>
-      {caps && !caps.fans_read && <p className="reason">This board does not report fan speeds to the helper.</p>}
+      {caps && !caps.fans_read && keys.length === 0 && <p className="reason">This board does not report fan speeds to the helper.</p>}
       {keys.length === 0 ? (
         <p className="empty">No fans reported.</p>
       ) : (

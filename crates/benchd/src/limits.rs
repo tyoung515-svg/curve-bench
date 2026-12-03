@@ -60,7 +60,7 @@ pub fn bridge_cmd_allowed(cmd: &str) -> bool {
 // ---------- method classes ----------
 
 /// Methods v1 serves. Anything else is classified by `classify_method`.
-pub const SERVED_METHODS: [&str; 18] = [
+pub const SERVED_METHODS: [&str; 21] = [
     "system.info",
     "sensors.snapshot",
     "sensors.subscribe",
@@ -79,6 +79,9 @@ pub const SERVED_METHODS: [&str; 18] = [
     "status.get",
     "status.subscribe",
     "gpu.memory",
+    "gpu.info",
+    "llm.bench.start",
+    "llm.bench.status",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -245,7 +248,7 @@ mod tests {
         for m in [
             "system.info", "sensors.snapshot", "sensors.subscribe", "sensors.stats", "sensors.reset_stats", "tune.live", "tune.bios",
             "events.list", "events.subscribe", "bench.tests", "bench.run", "bench.stop", "bench.recipe_save", "ledger.query", "ledger.append",
-            "status.get", "status.subscribe", "gpu.memory",
+            "status.get", "status.subscribe", "gpu.memory", "gpu.info", "llm.bench.start", "llm.bench.status",
         ] {
             assert_eq!(classify_method(m), MethodClass::Served, "{m}");
         }

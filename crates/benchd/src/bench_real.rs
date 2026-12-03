@@ -186,11 +186,17 @@ impl BenchSetup {
 }
 
 /// The spawner for external tools: in the service (LocalSystem, session 0) the logged-in user's desktop session, not elevated;
-/// in `run --console` a plain child of this process (so it has benchd's own rights: dev use).
+/// on Linux, when benchd is root (the systemd unit), the active desktop user, never root; in `run --console` as a normal user a
+/// plain child of this process (so it has benchd's own rights: dev use).
 pub fn spawner_for(as_service: bool) -> Arc<dyn Spawner> {
     #[cfg(windows)]
     if as_service {
         return Arc::new(cb_bench::winsession::UserSessionSpawner);
+    }
+    #[cfg(target_os = "linux")]
+    if cb_bench::usersession::running_as_root() {
+        log_info!("bench: running as root; external tools are started as the active desktop user (loginctl), never as root");
+        return Arc::new(cb_bench::usersession::UserSessionSpawner);
     }
     let _ = as_service;
     Arc::new(cb_bench::spawn::StdSpawner)

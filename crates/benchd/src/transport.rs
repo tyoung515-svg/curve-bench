@@ -81,8 +81,10 @@ mod pipe {
 // Linux unix socket (not built or tested on the Windows dev PC)
 // ====================================================================================================
 
+/// Create the socket (stale-socket cleanup, bind, 0660). Kept separate from `serve_unix` so the caller can
+/// report LISTENING only once the socket really exists, the same order as the Windows pipe path.
 #[cfg(unix)]
-pub async fn serve_unix(d: Arc<Daemon>, path: &std::path::Path) -> io::Result<()> {
+pub fn bind_unix(path: &std::path::Path) -> io::Result<tokio::net::UnixListener> {
     use std::os::unix::fs::PermissionsExt;
     use tokio::net::UnixListener;
     if let Some(dir) = path.parent() {
@@ -101,6 +103,11 @@ pub async fn serve_unix(d: Arc<Daemon>, path: &std::path::Path) -> io::Result<()
     // 0660: owner (root) and the socket's group. The systemd unit runs with Group=curvebench, so the group is curvebench.
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o660))?;
     log_info!("listening on {}", path.display());
+    Ok(listener)
+}
+
+#[cfg(unix)]
+pub async fn serve_unix(d: Arc<Daemon>, listener: tokio::net::UnixListener) -> io::Result<()> {
     let mut shutdown = d.shutdown_signal();
     loop {
         let (stream, _addr) = tokio::select! {

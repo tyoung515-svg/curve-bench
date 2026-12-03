@@ -233,7 +233,7 @@ Layout format (see `layouts/asus-ocmr-2604.json`): `schema`, `id` (`<family>/<ve
 
 So for MSI, Gigabyte, ASRock or anything else:
 1. Do steps 3a-3c and write down what the IFR really says: variable, GUID, every field with offset, size and options. Mark anything you could not find as unknown.
-2. If the fields fit the existing schema (sign + magnitude CO, the same PBO set), propose a small generator change: a vendor table of form titles and prompts plus a `--var` option, keeping the layout schema (neither exists in 0.2.0-preview; this is a known gap). Name the family `<vendor>-<variable short name>` and the file `layouts/<family>-<version>.json`, and set `vendor` to the exact `BaseBoardManufacturer` text (layout matching compares vendor names letters-and-digits only, except that anything containing "asus" counts as ASUS).
+2. If the fields fit the existing schema (sign + magnitude CO, the same PBO set), propose a small generator change: a vendor table of form titles and prompts plus a `--var` option, keeping the layout schema (neither exists yet, as of 0.3.0-preview; this is a known gap). Name the family `<vendor>-<variable short name>` and the file `layouts/<family>-<version>.json`, and set `vendor` to the exact `BaseBoardManufacturer` text (layout matching compares vendor names letters-and-digits only, except that anything containing "asus" counts as ASUS).
 3. If they don't fit (a single signed CO number, a Shaper with another shape, CO spread over several variables), stop at a written description in the issue. A schema change goes through `docs/CONTRACTS.md` first; don't bend the data to fit.
 4. Never hand-edit offsets into a JSON file.
 

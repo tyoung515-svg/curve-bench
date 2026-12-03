@@ -51,6 +51,9 @@ JSON-RPC 2.0, one JSON object per line (UTF-8, `\n` terminated).
 | `bench.recipe_save` | `{ "recipe": Recipe, "approved_by": "user" \| "mode:yolo" }` | `{ "ok": true }` |
 | `status.get` | `{ "refresh"?: bool }` | `{ "components": [Component] }` (see "Status components"); `refresh: true` re-checks everything now instead of answering from the last check |
 | `status.subscribe` | – | `{ "ok": true }`; then `status.update` notifications carrying `{ "components": [Component] }` whenever any component's state or detail changes |
+| `llm.bench.start` | `{mode?: "gpu"\|"cpu"\|"both", url?: "http://127.0.0.1:PORT", runs?: 1..20, download?: bool}` | `{ok:true}` at once; the bench runs in the background (one at a time; url must be local). See docs/LLM-BENCH.md |
+| `llm.bench.status` | – | `{state: idle\|running\|done\|failed, started, finished, request, lines:[str], results:[{target,mode,model?,url?,result}], error, builtin:{name,size_bytes,downloaded,bench_set}}` |
+| `gpu.info` | – | `{"gpus":[{index,name,driver,pstate,power_limit_w,power_limit_default_w,power_limit_min_w,power_limit_max_w,max_core_clock_mhz,max_mem_clock_mhz,mem_bus_width_bits,peak_mem_bandwidth_gbs_est,throttle_reasons:[str]}]}` NVIDIA cards via NVML (Linux; `[]` elsewhere for now); any field NVML cannot read is `null`; read only |
 | `gpu.memory` | – | `GpuMemory` (see "GPU memory"): per adapter and per process, from the Windows GPU counters; read only |
 | `ledger.query` | `{ "kind"?: "run" \| "event" \| "profile", "limit"?: n }` | `{ "rows": [LedgerRow] }` |
 | `ledger.append` | `{ "row": LedgerRow }` | `{ "id": str }` |
@@ -67,7 +70,7 @@ Timestamps are RFC 3339 strings with offset. Temperatures in °C, voltages in V,
  "smu_version":"98.82.0","os":"windows",
  "caps":{"co_read":true,"co_write":false,"pbo_read":true,"pbo_write":false,"shaper_read":false,"shaper_write":false,
          "nvram_read":true,"ifr_layout":"asus-ocmr/1804","sensors":true,"dimm_temps":true,"fans_read":true,"fans_write":false},
- "benchd_version":"0.2.0-preview","bridge":"up"}
+ "benchd_version":"0.3.0-preview","bridge":"up"}
 ```
 `caps` are PROBED at start (an SMU command counts only if its status is OK, never inferred from a zero result). `*_write` are false in v1 even when the hardware could.
 
@@ -86,11 +89,12 @@ Sensor id scheme (components must use exactly these; add new ones to this table 
 | id | unit |
 |---|---|
 | `cpu.tctl`, `cpu.ccd<k>.temp` | C |
+| `cpu.package.temp`, `cpu.core.<n>.temp` (Intel: IA32_PACKAGE_THERM_STATUS / per-core IA32_THERM_STATUS, Tj,max minus readout; label carries the hybrid core type, "Core 4 (E)". AMD Granite Ridge, PM table 0x620205 only: the SMU's per-core temperature, see "PM table per-core values") | C |
 | `cpu.package_power` | W |
 | `cpu.usage`, `cpu.core.<n>.usage` (per physical core: the busier of its two threads) | % |
 | `cpu.core.<n>.clock`, `cpu.core.<n>.eff_clock` (see "Effective clock and VID" below: what it means depends on its `source`) | MHz |
 | `cpu.vcore`, `cpu.vid` (max of the per-core VIDs), `cpu.core.<n>.vid` (both may be absent, see below), `cpu.vsoc`, `cpu.vmisc`, `cpu.vddio` | V |
-| `mem.dimm.<slot>.temp` (slot like `A2`) | C |
+| `mem.dimm.<slot>.temp` (slot like `A2`; Linux: spd5118 hwmon; Windows: the native bridge reads the DDR5 SPD5118 hubs at SMBus 0x50-0x53 = A1, A2, B1, B2 through PawnIO SmbusPIIX4, SMBus reads only, `source: "spd5118"`; a slot with no hub is absent) | C |
 | `mem.ram.used`, `mem.ram.total` | bytes |
 | `gpu.<i>.temp`, `gpu.<i>.hotspot` | C |
 | `gpu.<i>.power` | W |
@@ -101,7 +105,7 @@ Sensor id scheme (components must use exactly these; add new ones to this table 
 | `fan.<key>.duty` | % |
 | `drive.<i>.temp` | C |
 | *added in 0.2 (monitor detail views):* | |
-| `cpu.core.<n>.power` (LHM "Core #n (SMU)") | W |
+| `cpu.core.<n>.power` (LHM "Core #n (SMU)"; the native bridges: the SMU PM table, 0x620205 only, see "PM table per-core values") | W |
 | `gpu.<i>.core_clock`, `gpu.<i>.mem_clock` | MHz |
 | `gpu.<i>.vcore` | V |
 | `gpu.<i>.mem_temp` (memory junction) | C |
@@ -119,19 +123,25 @@ Sensor id scheme (components must use exactly these; add new ones to this table 
 | `mem.dimm.<slot>.pmic_hot`, `.pmic_ov`, `.pmic_uv` (PMIC "High Temperature", "Over Voltage", "Under Voltage": 1 = Yes, 0 = No) | flag |
 | `mem.bw.read`, `mem.bw.write` (HWiNFO "DRAM Read / Write Bandwidth" on the CPU sensor) | GB/s |
 
+**Board fans, voltages and temperatures on Windows.** `benchd` reads the Super I/O itself through PawnIO's `LpcIO` module (read only, `source: "superio"`) on boards that have a profile in `superio_core::PROFILES` (today the MSI B850M GAMING PLUS WIFI6E, Nuvoton NCT6687D-R; see `docs/boards/msi-b850m-gaming-plus-wifi6e.md`): `fan.<key>.rpm` / `.duty`, `cpu.vcore` (the Super I/O's view, not SVI telemetry), `cpu.vsoc` (only when the PM table has none) and `board.{mb,vrm,chipset}.temp`. A fan header with nothing plugged in is not reported until it has spun. The optional cb-bridge plug-in only fills ids the native bridge does not have.
+
 A sensor the hardware lacks is simply absent; the UI hides its row. Never send 0 for "unknown".
 
 0.2 adds two optional fields to Reading: `device` (the hardware's own name, e.g. `"NVIDIA GeForce RTX 4070 Ti SUPER"`, `"AMD Ryzen 9 9950X"`, `"WD_BLACK SN850X 2000GB"`; set on every cpu/gpu/drive/disk reading the source can name) and `integrated` (`true` only on readings of an integrated GPU; absent otherwise). Old readers ignore both.
 `drive.<i>` (LHM storage, temps + SMART totals) and `disk.<n>` (Windows counters, rates) are separate namespaces on purpose: the two numberings are not guaranteed to match, so the UI must not join them by index. It may join them by `device` when both carry the same name.
-The measurement fix adds one more optional Reading field, `source` (`"lhm"` | `"hwinfo"`): where the number came from, set on `cpu.core.<n>.eff_clock`, `cpu.core.<n>.vid` and `cpu.vid` (the readings whose meaning depends on the source) and absent elsewhere. A reading claimed by a user override has no `source`. Old readers ignore it.
-**Memory readings (Memory tab).** The bridge maps them from HWiNFO's shared memory only, with `source: "hwinfo"`; LibreHardwareMonitor has none of them on the 9950X / X870-F. HWiNFO's DIMM sensors are named `DDR5 DIMM [#n]: ...`; `n` is the SPD position, the same index LHM's `DIMM #n` uses, so the board profile's `dimm_slots` table names the slot (the owner's board: `#1` -> `A2`, `#3` -> `B2`). HWiNFO's "SPD Hub Temperature" fills `mem.dimm.<slot>.temp` only where LHM gave none. `cpu.vsoc` / `cpu.vmisc` come from the CPU sensor's "CPU VDDCR_SOC Voltage (SVI3 TFN)" / "CPU VDD_MISC Voltage (SVI3 TFN)", `cpu.vddio` from the first reading whose label starts with "CPU VDDIO" (the board chip's "CPU VDDIO / MC"), each only when LHM gave none. HWiNFO does not show tREFI or any subtiming (tCWL, tRRD, tFAW, tWR, tWTR, tRTP, turnarounds): there is no id for them, and the app shows them as "from BIOS / enter by hand", never as 0. The data rate is `2 x mem.mclk`, rounded by the app to the nearest 100 MT/s.
+The measurement fix adds one more optional Reading field, `source` (`"lhm"` | `"hwinfo"`; Linux: `"msr"` | `"pm_table"`): where the number came from, set on `cpu.core.<n>.eff_clock`, `cpu.core.<n>.vid` and `cpu.vid` (the readings whose meaning depends on the source) and absent elsewhere. A reading claimed by a user override has no `source`. Old readers ignore it.
+**Memory readings (Memory tab).** On Linux, `mem.fclk`/`mem.uclk`/`mem.mclk` (and `cpu.vsoc`/`cpu.vmisc`) come from the SMU's PM table via ryzen_smu with `source: "pm_table"` (Granite Ridge table 0x620105/0x620205 only, offsets from ZenStates-Core, each value range-checked; other table versions are not decoded). On Windows the bridge maps them from HWiNFO's shared memory only, with `source: "hwinfo"`; LibreHardwareMonitor has none of them on the 9950X / X870-F. HWiNFO's DIMM sensors are named `DDR5 DIMM [#n]: ...`; `n` is the SPD position, the same index LHM's `DIMM #n` uses, so the board profile's `dimm_slots` table names the slot (the owner's board: `#1` -> `A2`, `#3` -> `B2`). HWiNFO's "SPD Hub Temperature" fills `mem.dimm.<slot>.temp` only where LHM gave none. `cpu.vsoc` / `cpu.vmisc` come from the CPU sensor's "CPU VDDCR_SOC Voltage (SVI3 TFN)" / "CPU VDD_MISC Voltage (SVI3 TFN)", `cpu.vddio` from the first reading whose label starts with "CPU VDDIO" (the board chip's "CPU VDDIO / MC"), each only when LHM gave none. HWiNFO does not show tREFI or any subtiming (tCWL, tRRD, tFAW, tWR, tWTR, tRTP, turnarounds): there is no id for them, and the app shows them as "from BIOS / enter by hand", never as 0. The data rate is `2 x mem.mclk`, rounded by the app to the nearest 100 MT/s.
 There is no CPU hotspot and no per-core temperature on Zen 5 through LHM: `cpu.tctl` is the hottest point AMD reports, `cpu.ccd<k>.temp` per CCD. The UI says so instead of inventing one.
 
 ### Effective clock and VID (0.2 measurement fix)
 Measured on a Ryzen 9 9950X (Zen 5, SMT on) against HWiNFO, core 0: with one thread loaded, LibreHardwareMonitor's "Core #n (Effective)" read about 3000 MHz where HWiNFO showed 5790 MHz for the loaded thread and 216 MHz for the idle one: **LHM's per-core effective clock is the average of the core's two threads**. With both threads loaded it agrees (5801 vs 5804 / 5796). LHM's per-core VID read 0.22-0.33 V where HWiNFO showed 1.28-1.30 V: **LHM's per-core VID is wrong on Zen 5**. Core power was identical in both. So:
 - `cpu.core.<n>.usage_min` is the less busy thread of the core. A core is judged (clock stretching) only when both of its threads are busy, i.e. `usage_min` is high.
-- `cpu.core.<n>.eff_clock`: `source: "hwinfo"` = HWiNFO's effective clock of the core's BUSIER thread (by thread usage); `source: "lhm"` = LHM's value, the average over both threads, which is only a clock-stretching measure when `usage_min` is high.
+- `cpu.core.<n>.eff_clock`: `source: "msr"` (Linux, benchd as root) = the BUSIER thread's APERF delta / time, the same measure and choice as `hwinfo`; `source: "hwinfo"` = HWiNFO's effective clock of the core's BUSIER thread (by thread usage); `source: "lhm"` = LHM's value, the average over both threads, which is only a clock-stretching measure when `usage_min` is high.
 - `cpu.core.<n>.vid` and `cpu.vid` (their max): `source: "hwinfo"` = HWiNFO's per-core VID. Without HWiNFO the bridge sends LHM's VID (`source: "lhm"`) only when it can be trusted; on Zen 5 (CPU family 1Ah, e.g. Granite Ridge), and whenever an LHM per-core VID is below 0.5 V while `cpu.vcore` is above 0.9 V, both are **omitted** (absent, never 0, never the bogus value).
+- `source: "pm_table"` (the native bridges, Windows PawnIO and Linux ryzen_smu; Granite Ridge PM table 0x620205 only): `cpu.vid` is the SMU's **package** VID (table offset 0xC4), the value HWiNFO shows as every "Core n VID" on Zen 5 (steady-load medians within 0.006 V on a 9950X). `cpu.core.<n>.vid` is the SMU's **per-core** voltage (0x4F4 + 4 n): a loaded core reads the package VID (within about 0.02 V), an idle or sleeping core reads lower (about 0.8 V). That differs from HWiNFO, which shows the package VID on every core, so a per-core VID taken while that core is loaded (the core probe) means the same with either source; idle cores do not compare across sources.
+
+#### PM table per-core values
+`cpu.core.<n>.temp` (0x534 + 4 n), `cpu.core.<n>.power` (0x4B4 + 4 n) and `cpu.core.<n>.vid` (0x4F4 + 4 n) are read from the SMU PM table on table version 0x620205 only, mapped on a 9950X on 2026-12-03 against HWiNFO at idle / 1 / 4 / 32 threads (temperature within 0.5 C at every load, power within 1 % with all cores loaded). Slot n is core n only when every CCD has all 8 cores enabled (the core-fuse map); with fused-off cores (6-core CCDs) the slot of a core is not verified and these ids are **absent**, never guessed. Each value is range-checked (temperature 1-125 C, power 0-60 W, VID 0.2-1.6 V); a value outside is absent. Other table versions: absent until mapped.
 - HWiNFO is optional and never required. The bridge reads its shared memory (`Global\HWiNFO_SENS_SM2`, read-only; HWiNFO > Settings > Shared Memory Support) when it is there and fresh; a missing, closed or stale map (the free HWiNFO stops sharing after 12 h) silently falls back to LHM. The `hwinfo` status component ("Status components") shows which of these it is.
 
 ### Core probe (0.2)
@@ -184,7 +194,8 @@ Shaper cell `state`: `auto` | `enabled` | `disabled`; `value` only when enabled.
 {"id":"…","ts":"2026-11-30T21:14:07+07:00","level":"warn","kind":"whea_corrected","title":"Corrected machine check (WHEA 47)",
  "core":1,"cpu":2,"bank":0,"bank_name":"LS (load/store)","status":"0x9C204000000D0175","detail":"…","profile":"C9","source":"System/WHEA-Logger"}
 ```
-`level`: `ok` | `warn` | `fail`. `kind`: `whea_corrected` | `whea_fatal` | `unclean_shutdown` | `test_fail` | `temp_warn` | `temp_stop` | `dimm_temp` | `bridge_down`.
+`level`: `ok` | `warn` | `fail`. `kind`: `whea_corrected` | `whea_fatal` | `unclean_shutdown` | `test_fail` | `temp_warn` | `temp_stop` | `dimm_temp` | `bridge_down` | `gpu_xid`.
+`gpu_xid` (Linux, from the kernel journal `NVRM: Xid (PCI:...): <code>, ...`): an NVIDIA driver fault, the counterpart of Windows' Display driver Event 4101. `level` is `fail` for driver/hardware Xids (79 fell off the bus, 61/62, 119/120 GSP, ECC 48/63/64/92/94/95, 109, 154) and `warn` for application faults (13, 31, 43, 45, 69); title names the code and meaning, detail carries the PCI address and the driver's text. CPU fault bands and test verdicts ignore it; GPU tuning steps use it.
 Unclean shutdown = Kernel-Power 41 (+ 6008). A 1074 from winlogon on behalf of SYSTEM with orderly 6006/109 is a power-button press, NOT a crash.
 
 ### Status components (0.2)
@@ -192,7 +203,7 @@ The connection lamps in the app's title bar and the status panel behind them. On
 ```json
 {"components":[
  {"id":"bridge","label":"Sensor bridge","state":"ok","detail":"cb-bridge is running.","since":"2026-12-01T08:00:02+07:00","optional":false},
- {"id":"hwinfo","label":"HWiNFO shared memory","state":"off","detail":"Not sharing: per-core VID needs HWiNFO with shared memory.","optional":true}]}
+ {"id":"hwinfo","label":"HWiNFO shared memory","state":"off","detail":"Not sharing: memory timings and DIMM rails need HWiNFO with shared memory.","optional":true}]}
 ```
 `id` is one of the seven below, in this display order. `state`: `ok` (working) | `warn` (working in part, or will stop working unless someone acts) | `fail` (not working) | `off` (not running or not applicable: nothing is wrong with the component's own health). `detail` is one plain sentence for the user, with no volatile numbers (it is re-sent only when it changes). `since` is when `state` last changed (benchd: from when it first checked); left out when unknown. An `off` that only means "cannot be known" (the bridge is not answering, so the driver, HWiNFO and SMU lamps cannot say) starts its `detail` with `Unknown`; the app offers no action on such a row. `optional: true` means the app works without it: an optional component is `off`, never `warn` or `fail`, merely for being absent, and the UI draws `off` grey (a lamp, not an alarm). Components that cannot exist on this OS (the bridge, driver, SMU, HWiNFO and the event log on Linux) are `off` with `optional: true`.
 
@@ -206,7 +217,7 @@ The connection lamps in the app's title bar and the status panel behind them. On
 | `bios` | BIOS settings (NVRAM) | no | `caps.nvram_read` + `caps.ifr_layout`, plus one probe read when no layout matched | NVRAM read ok and a layout matched this BIOS | NVRAM read ok but no layout for this BIOS (values cannot be decoded) | a layout matched but the read fails | no layout and the read fails: not available on this board |
 | `smu` | SMU access | no (Windows) | `caps.co_read`, `caps.pbo_read`, `caps.shaper_read` (the probe), plus whether the BIOS read supplies the Curve Shaper (matched layout with a Shaper grid, NVRAM readable) | CO and PBO limits read, and the Shaper from the SMU ("CO, PBO limits and Curve Shaper reads work") or, when the SMU cannot read it, from the BIOS ("CO from SMU, Shaper from BIOS") | something needed is missing: CO or PBO limits not readable while another read works, or the Shaper available from neither the SMU nor the BIOS | none of the three SMU reads work | not probed yet / bridge down |
 
-The `hwinfo` row, from the user's side: `ok` = shared memory present and updating; `warn` = present but stale (the free HWiNFO stops sharing 12 hours after Shared Memory Support was ticked, or HWiNFO stopped polling); `off` = HWiNFO is not running or Shared Memory Support is off, detail `"Not sharing: per-core VID needs HWiNFO with shared memory."`. The app offers a manual "fix" action on this row in `warn` and `off`; it never runs by itself (see "HWiNFO sharing after 12 hours").
+The `hwinfo` row, from the user's side: `ok` = shared memory present and updating; `warn` = present but stale (the free HWiNFO stops sharing 12 hours after Shared Memory Support was ticked, or HWiNFO stopped polling); `off` = HWiNFO is not running or Shared Memory Support is off, detail `"Not sharing: memory timings and DIMM rails need HWiNFO with shared memory."`. The app offers a manual "fix" action on this row in `warn` and `off`; it never runs by itself (see "HWiNFO sharing after 12 hours").
 
 The `smu` row, from the user's side: the lamp answers "can the app read what it needs to read", not "does every SMU message work". Curve Optimizer and the PBO limits come from the SMU (`tune.live`); the Curve Shaper comes from the SMU when it can, else from the BIOS settings (`tune.bios`, the saved NVRAM values). On SMU 98.82 / BIOS 1804 (the owner's PC) the SMU answers the Shaper read with `UNKNOWN_CMD` (`caps.shaper_read` false) and the BIOS layout decodes the Shaper, so the lamp is `ok` with the detail `"CO from SMU, Shaper from BIOS (SMU 98.82.0)."`. It is `warn` only when something needed is missing: CO or PBO limits not readable while another SMU read works, or the Shaper readable from neither (detail `"... Curve Shaper read is not supported on SMU <v>. The BIOS settings do not provide it either."`); `fail` when none of the three SMU reads work (the BIOS cannot make up for a lost SMU). benchd decides this from its own two readers; the `bios` row stays a separate lamp, so an unreadable NVRAM turns the `bios` lamp (and the SMU lamp amber when the SMU cannot read the Shaper), never the SMU lamp red.
 
@@ -342,6 +353,7 @@ The bridge has no write command. Any other `cmd` answers `{"ok":false,"error":"r
 `status` is cheap (no hardware access, no sensor pass) and benchd sends it about every 2 s for the status lamps:
 - `pawnio` / `pawnio_detail`: the PawnIO driver state, the same string as `hello.pawnio`; `pawnio_detail` says why when it is not `ok` (e.g. "process is not elevated"), else `null`.
 - `hwinfo.state`: `ok` = HWiNFO's shared memory (`Global\HWiNFO_SENS_SM2`) exists, carries the `HWiS` signature and its poll time is at most 30 s old; `stale` = the mapping exists but is not live (poll time older than 30 s, signature marked inactive, or a layout the bridge cannot read); `off` = no such mapping (HWiNFO not running, Shared Memory Support off, or the bridge was started with `--no-hwinfo`). `poll_age_s`: age of the poll time when there is a mapping, else `null`. `running`: whether a `HWiNFO64`/`HWiNFO32` process exists, looked up only when `state` is not `ok` (`null` = not checked). `was_ok`: this bridge process has seen the map `ok` at some earlier time (so `off` + `running` + `was_ok` means "HWiNFO stopped sharing"). `reason`: the bridge's own diagnostic for a non-`ok` state, for logs and the status detail, else `null`.
+- `driver` (optional): `"pawnio-intel"` when benchd's own Windows bridge runs on an Intel CPU (IntelMSR module; no SMU, so the SMU lamp is off); `"pawnio-native"` when benchd's own Windows bridge (win_bridge, PawnIO RyzenSMU + AMDFamily17 modules) answers; `"ryzen_smu"` when benchd's in-process Linux bridge answers; then `pawnio`/`pawnio_detail` describe the ryzen_smu kernel module (`missing` = not loaded, `error` = benchd not root) and `hwinfo.state` is `"n/a"` (HWiNFO is Windows only). Absent = PawnIO (cb-bridge).
 - A bridge too old for `status` answers `refused`; benchd then shows `driver`, `hwinfo` as `off` ("unknown") and keeps the rest.
 
 ## Hard limits benchd enforces (v1)

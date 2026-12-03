@@ -70,9 +70,11 @@ export function isStretching(usageMinPct: number | undefined, gapPct: number): b
   return usageMinPct !== undefined && usageMinPct >= STRETCH_USAGE_MIN_PCT && gapPct >= STRETCH_GAP_PCT;
 }
 
-/** "HWiNFO" / "LHM" for a reading's `source`, or null when it has none. */
+const SOURCE_NAMES = new Map([["hwinfo", "HWiNFO"], ["lhm", "LHM"], ["msr", "MSR"], ["pm_table", "SMU"]]);
+
+/** "HWiNFO" / "LHM" / "MSR" (the helper's own APERF read) / "SMU" (the PM table) for a reading's `source`, or null when it has none. */
 export function sourceName(source: string | undefined): string | null {
-  return source === "hwinfo" ? "HWiNFO" : source === "lhm" ? "LHM" : null;
+  return (source !== undefined && SOURCE_NAMES.get(source)) || null;
 }
 
 /** The source of the first of these readings that has one, e.g. all the per-core VIDs (they come from the same place). */

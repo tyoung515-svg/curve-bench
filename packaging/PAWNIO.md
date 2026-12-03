@@ -15,7 +15,7 @@ The source being GPL does not by itself grant the right to redistribute the sign
 
 ## Decision (default until confirmed)
 
-1. **Do not bundle `PawnIO_setup.exe` in the Curve Bench installer.** Bundling needs the author's yes in writing.
+1. **Do not bundle `PawnIO_setup.exe` in the Curve Bench installer.** Bundling needs the author's yes in writing. (The **modules** are a different matter: since 0.3 Curve Bench ships five of them, unchanged, LGPL-2.1, with their licence and source, in `pawnio\`; see `packaging/pawnio-modules/README.md`.)
 2. The installer hook (`installer/nsis/hooks.nsh`) checks for PawnIO and, if it is missing, asks and then opens the official page `https://pawnio.eu` for the user. It never downloads, installs or uninstalls PawnIO, including on uninstall (it is shared with other programs on the PC, for example LibreHardwareMonitor and SMU Debug Tool, which the design notes say use it).
 3. If PawnIO is missing at run time the bridge reports `"pawnio": "missing"` in `hello`; benchd logs it and the app should show "install PawnIO" instead of empty sensors (UI).
 

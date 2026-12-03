@@ -36,8 +36,8 @@ describe("state to colour", () => {
     expect(stateWord(c("hwinfo", "off", true))).toBe("Off (optional)");
   });
   it("a lamp's accessible name carries who it is, how it is and why", () => {
-    const l = lampLabel({ ...c("hwinfo", "off", true), detail: "Not sharing: per-core VID needs HWiNFO with shared memory." });
-    expect(l).toBe("HWiNFO: off (optional). Not sharing: per-core VID needs HWiNFO with shared memory.");
+    const l = lampLabel({ ...c("hwinfo", "off", true), detail: "Not sharing: memory timings and DIMM rails need HWiNFO with shared memory." });
+    expect(l).toBe("HWiNFO: off (optional). Not sharing: memory timings and DIMM rails need HWiNFO with shared memory.");
     expect(lampLabel(c("bridge", "fail", false, "cb-bridge is down."))).toBe("Bridge: fault. cb-bridge is down.");
   });
 });
@@ -159,8 +159,8 @@ describe("the HWiNFO button", () => {
     expect(placeholders.every((x) => !showHwinfoFix(x))).toBe(true);
     expect(showHwinfoFix(mergeStatus(helperComponent(backend()), null, true).find((x) => x.id === "hwinfo")!)).toBe(false);
     // while "off, not sharing" is a real answer and does get it
-    expect(isUnknown({ ...c("hwinfo", "off", true), detail: "Not sharing: per-core VID needs HWiNFO with shared memory." })).toBe(false);
-    expect(showHwinfoFix({ ...c("hwinfo", "off", true), detail: "Not sharing: per-core VID needs HWiNFO with shared memory." })).toBe(true);
+    expect(isUnknown({ ...c("hwinfo", "off", true), detail: "Not sharing: memory timings and DIMM rails need HWiNFO with shared memory." })).toBe(false);
+    expect(showHwinfoFix({ ...c("hwinfo", "off", true), detail: "Not sharing: memory timings and DIMM rails need HWiNFO with shared memory." })).toBe(true);
     // a warning is never "unknown", whatever it says
     expect(isUnknown({ state: "warn", detail: "Unknown" })).toBe(false);
   });

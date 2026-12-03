@@ -100,6 +100,8 @@ function SrcTag({ name, title }: { name: string | null; title: string }) {
 const SRC_TITLE: Record<string, string> = {
   HWiNFO: "From HWiNFO's shared memory: the effective clock of the core's busier thread, and the real per-core VID.",
   LHM: "From LibreHardwareMonitor: the effective clock is the average of the core's two threads, so it only measures clock stretching while both threads are busy.",
+  MSR: "Read by the helper from each thread's APERF/MPERF counters: the effective clock of the core's busier thread.",
+  SMU: "From the CPU's SMU power table. A loaded core reads the package VID (what HWiNFO shows for every core); an idle core reads its own, lower voltage.",
 };
 
 const coreNums = (v: HistoryView, kinds: string): number[] => {

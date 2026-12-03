@@ -27,7 +27,13 @@ Notes:
 - Neither the licence text shipped here nor the NuGet metadata carries an "Incompatible With Secondary Licenses" notice (the upstream source files were not inspected one by one), so MPL-2.0 section 3.3 lets the libraries be combined with GPL code. The bridge binary (GPL code linked with GPL-3.0-only ZenStates-Core) is distributed under GPL-3.0.
 - `LICENSE-dotnet-MIT.txt` is the .NET runtime `LICENSE.TXT` text ("Copyright (c) .NET Foundation and Contributors"); the four `System.*` packages are Microsoft MIT packages.
 
-## 2. PawnIO modules embedded inside the vendored DLLs
+## 2. PawnIO modules
+
+### 2a. Shipped for the built-in bridge (`packaging/pawnio-modules/`, `pawnio\` in the zip)
+
+benchd's own Windows bridge loads five PawnIO modules from `pawnio\` next to `benchd.exe`: `AMDFamily17`, `IntelMSR`, `LpcIO`, `RyzenSMU` and `SmbusPIIX4`. They are copied unchanged from the signed release `release_0_2_12.zip` of https://github.com/namazso/PawnIO.Modules (tag `0.2.12`, commit `40a95f0c812b09f78e05b2d5aa4614cbcef67b0a`), LGPL-2.1-or-later. The release's `COPYING` and GitHub's source archive of the same tag (`PawnIO.Modules-0.2.12-source.zip`) ship next to them. SHA-256 of every file: `packaging/pawnio-modules/SHA256SUMS`; the build refuses files that do not match. benchd does not link them: it hands each blob to the PawnIO driver, which runs it.
+
+### 2b. Embedded inside the vendored DLLs (optional plug-in)
 
 `ZenStates-Core.dll` embeds the PawnIO modules AMDFamily17, LpcIO, RyzenSMU and SmbusPIIX4 as `.bin` resources. `LibreHardwareMonitorLib.dll` embeds AMDFamily0F, AMDFamily10, AMDFamily17, IntelMSR, IsaBridgeEC, LpcACPIEC, LpcCrOSEC, LpcIO, RyzenSMU, SmbusI801, SmbusNCT6793 and SmbusPIIX4. The names were read from each assembly's resource table.
 
@@ -35,7 +41,7 @@ These are PawnIO.Modules (https://github.com/namazso/PawnIO.Modules), LGPL-2.1-o
 
 ## 3. Not vendored, but required at run time
 
-- **PawnIO driver** (https://pawnio.eu): not included, not downloaded, not installed by this project. The driver source is GPL-2.0-or-later with an exception; the signed installer's redistribution terms are not stated, which is why it is not bundled. See `packaging/PAWNIO.md`.
+- **PawnIO driver** (https://pawnio.eu): the driver itself is not included, not downloaded, not installed by this project. The driver source is GPL-2.0-or-later with an exception; the signed installer's redistribution terms are not stated, which is why it is not bundled. See `packaging/PAWNIO.md`.
 - **WebView2 runtime**: provided by Windows 11; nothing is redistributed.
 - **CoreCycler** and **Cinebench R23**: not included. A bench recipe can launch them if the user installs them and approves the recipe.
 

@@ -25,6 +25,10 @@ Follow **[docs/ADAPT-YOUR-BOARD.md](docs/ADAPT-YOUR-BOARD.md)** step by step. In
 
 Only the ASUS ROG STRIX X870-F GAMING WIFI (BIOS 1804 and 2604) is mapped. Everything about MSI, Gigabyte, ASRock and other ASUS boards is unknown until someone checks it. Say "unknown"; don't guess offsets, variable names, GUIDs or encodings.
 
+## Helping someone bench their own LLM server
+
+Follow **[docs/LLM-BENCH.md](docs/LLM-BENCH.md)**, section "For agents helping someone link their models". In short: find the server they already run (their `systemd --user` units, launchers or listening ports), health-check it, then `benchd llm-bench --url http://127.0.0.1:PORT`. Don't start, stop or edit their model services without asking. The built-in bench (`benchd llm-bench --download`) uses a pinned Qwen3.5-0.8B file and is the only score comparable across machines; a linked score compares only with itself.
+
 ## Hard rules
 
 - **Never write NVRAM, the SMU or the BIOS**, and don't add code that can. No SMU write method exists, the bridge refuses any command that is not on its read list, and `cb-bios` has no write call. Fan control and live tuning are not in this version.

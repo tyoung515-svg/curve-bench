@@ -5,10 +5,12 @@
 //! * [`crumb`]: catch-test breadcrumb logs (port of `core-catch.ps1 -Report`)
 //! * [`analyze`]: records to `Event`s (WHEA, unclean shutdown, power-button vs crash, resume timing)
 //! * [`source`]: `LogSource` trait, `FakeSource`, and the `Watcher` benchd runs
+//! * [`journal`]: Linux kernel journal (machine checks, unclean shutdown) to `Event`s, pure parsers
 //! * `winlog` (Windows only): the real `EvtQuery` / `EvtSubscribe` source
 
 pub mod analyze;
 pub mod crumb;
+pub mod journal;
 pub mod mca;
 pub mod record;
 pub mod source;

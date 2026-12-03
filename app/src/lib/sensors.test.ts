@@ -37,9 +37,12 @@ describe("clock stretching", () => {
 
 describe("source tags", () => {
   const i = ix(r("cpu.core.0.eff_clock", 5790, { source: "hwinfo" }), r("cpu.core.1.eff_clock", 3000, { source: "lhm" }), r("cpu.core.2.eff_clock", 3000), r("cpu.vid", 1.28, { source: "hwinfo" }));
-  it("names HWiNFO and LHM, and nothing else", () => {
+  it("names HWiNFO, LHM, MSR and the SMU, and nothing else", () => {
     expect(sourceName("hwinfo")).toBe("HWiNFO");
     expect(sourceName("lhm")).toBe("LHM");
+    expect(sourceName("msr")).toBe("MSR");
+    expect(sourceName("pm_table")).toBe("SMU");
+    expect(sourceName("toString")).toBeNull();
     expect(sourceName(undefined)).toBeNull();
     expect(sourceName("other")).toBeNull();
   });

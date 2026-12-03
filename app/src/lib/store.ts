@@ -267,7 +267,7 @@ function roundUp250(x: number): number {
 export function applySnapshot(s: Snapshot): void {
   const ix = indexReadings(s);
   setState((st) => {
-    const t = ix["cpu.tctl"]?.value;
+    const t = (ix["cpu.tctl"] ?? ix["cpu.package.temp"])?.value;
     const hist = t === undefined ? st.tctlHist : [...st.tctlHist, t].slice(-60);
     let clockMax = st.clockMax;
     for (const r of s.readings) {

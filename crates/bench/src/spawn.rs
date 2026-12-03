@@ -78,10 +78,18 @@ mod job {
 
 pub struct StdSpawner;
 
-struct StdChild {
+pub(crate) struct StdChild {
     child: std::process::Child,
     #[cfg(windows)]
     job: Option<Job>,
+}
+
+#[cfg(unix)]
+impl StdChild {
+    /// Wrap a child that was started in its own process group (`kill_tree` kills the group).
+    pub(crate) fn new(child: std::process::Child) -> Self {
+        StdChild { child }
+    }
 }
 
 impl Spawner for StdSpawner {

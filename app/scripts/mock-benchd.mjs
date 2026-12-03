@@ -73,7 +73,7 @@ const STATUS_FILE = process.env.MOCK_STATUS_FILE;
 let statusName = process.env.MOCK_STATUS ?? "";
 const statusSince = new Map(); // id -> { state, since }
 const HW = {
-  off: "Not sharing: per-core VID needs HWiNFO with shared memory.",
+  off: "Not sharing: memory timings and DIMM rails need HWiNFO with shared memory.",
   stale: "HWiNFO's shared memory has not updated for over 15 minutes. The free version of HWiNFO stops sharing after 12 hours, or HWiNFO stopped polling.",
   stopped: "HWiNFO is running but stopped sharing. The free version stops after 12 hours; Shared Memory Support has to be switched on again.",
 };

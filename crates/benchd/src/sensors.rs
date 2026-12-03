@@ -39,6 +39,8 @@ pub fn expected_unit(id: &str) -> Option<&'static str> {
     let p: Vec<&str> = id.split('.').collect();
     match p.as_slice() {
         ["cpu", "tctl"] => Some("C"),
+        ["cpu", "package", "temp"] => Some("C"),
+        ["cpu", "core", n, "temp"] if all_digits(n) => Some("C"),
         ["cpu", ccd, "temp"] if ccd.starts_with("ccd") && all_digits(&ccd[3..]) => Some("C"),
         ["cpu", "package_power"] => Some("W"),
         ["cpu", "usage"] => Some("%"),
@@ -249,6 +251,11 @@ impl SensorService {
     /// Ask the bridge now, validate, record into the stats and remember as the latest snapshot.
     pub async fn poll(&self) -> Result<Snapshot, BridgeError> {
         let _one_at_a_time = self.poll_lock.lock().await;
+        self.poll_held().await
+    }
+
+    /// `poll` with `poll_lock` already held by the caller.
+    async fn poll_held(&self) -> Result<Snapshot, BridgeError> {
         let raw = self.bridge.call(BridgeCmd::Sensors, serde_json::json!({})).await?;
         let list = raw.get("readings").and_then(|r| r.as_array()).ok_or_else(|| BridgeError::Protocol("sensors answer has no readings array".into()))?;
         let mut readings = Vec::with_capacity(list.len());
@@ -297,12 +304,17 @@ impl SensorService {
 
     /// The latest snapshot if it is younger than `max_age`, else a fresh poll.
     pub async fn snapshot(&self, max_age: Duration) -> Result<Snapshot, BridgeError> {
-        if let Some((at, s)) = self.latest.lock().unwrap().as_ref() {
-            if at.elapsed() <= max_age {
-                return Ok(s.clone());
-            }
+        if let Some(s) = self.latest_snapshot(max_age) {
+            return Ok(s);
         }
-        self.poll().await
+        let _one_at_a_time = self.poll_lock.lock().await;
+        // A poll that finished while this call waited for the lock (the poll loop's) is fresh. Polling again right after it
+        // would give the bridge a gap of a few ms, too short for its counter-based readings (package power, effective clocks,
+        // usage), so the snapshot would come back without them.
+        if let Some(s) = self.latest_snapshot(max_age) {
+            return Ok(s);
+        }
+        self.poll_held().await
     }
 }
 
@@ -326,7 +338,7 @@ mod tests {
             ("gpu.0.vram.used", "bytes"), ("gpu.0.vram.total", "bytes"), ("board.vrm.temp", "C"), ("board.chipset.temp", "C"),
             ("fan.cpu.rpm", "rpm"), ("fan.pump.duty", "%"), ("fan.sys1.rpm", "rpm"), ("drive.0.temp", "C"),
             // added in 0.2
-            ("cpu.core.0.power", "W"), ("cpu.core.15.power", "W"), ("gpu.0.core_clock", "MHz"), ("gpu.1.mem_clock", "MHz"),
+            ("cpu.core.0.power", "W"), ("cpu.core.3.temp", "C"), ("cpu.package.temp", "C"), ("cpu.core.15.power", "W"), ("gpu.0.core_clock", "MHz"), ("gpu.1.mem_clock", "MHz"),
             ("gpu.0.vcore", "V"), ("gpu.0.mem_temp", "C"), ("gpu.0.fan.1.rpm", "rpm"), ("gpu.0.fan.12.rpm", "rpm"),
             ("drive.0.read_total", "bytes"), ("drive.2.write_total", "bytes"),
             ("disk.0.read_rate", "B/s"), ("disk.3.write_rate", "B/s"), ("disk.0.busy", "%"),
@@ -344,7 +356,7 @@ mod tests {
     #[test]
     fn id_table_rejects_everything_else() {
         for id in [
-            "", "cpu", "cpu.temp", "cpu.core.x.clock", "cpu.core..clock", "cpu.core.3.temp", "cpu.ccd.temp", "cpu.ccdx.temp", "mem.dimm.a2.temp",
+            "", "cpu", "cpu.temp", "cpu.core.x.clock", "cpu.core..clock", "cpu.core.x.temp", "cpu.core.3.temp.x", "cpu.package", "cpu.package.power", "cpu.ccd.temp", "cpu.ccdx.temp", "mem.dimm.a2.temp",
             "mem.dimm.A.temp", "gpu.x.temp", "fan..rpm", "fan.CPU.rpm", "drive.temp", "board.vrm", "cpu.vcore.extra", "cpu.core.3.clock.x",
             "cpu.core.x.vid", "cpu.core..vid", "cpu.core.3.vid.x", "board.mb", "board.mb.rpm",
             // 0.2 ids with a bad number, a missing part or a wrong tail
@@ -464,6 +476,23 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(20)).await;
         let _ = svc.snapshot(Duration::from_millis(1)).await.unwrap();
         assert_eq!(svc.stats.result().stats["cpu.tctl"].n, n1 + 1);
+    }
+
+    #[tokio::test]
+    async fn a_snapshot_that_waited_for_a_running_poll_returns_that_poll_and_does_not_poll_again() {
+        // Two polls back to back leave the bridge a gap of a few ms: too short for package power, effective clocks and
+        // usage, so the second snapshot came back without them (seen live on Windows, about 1 snapshot in 3).
+        let svc = SensorService::new(Arc::new(crate::fakes::FakeBridge::new()), StatsStore::new());
+        let held = svc.poll_lock.lock().await; // the poll loop is mid-poll
+        let waiting = svc.snapshot(Duration::from_secs(5));
+        let poll_loop = async {
+            let s = svc.poll_held().await.unwrap();
+            drop(held);
+            s
+        };
+        let (snap, polled) = tokio::join!(waiting, poll_loop);
+        assert_eq!(snap.unwrap().ts, polled.ts);
+        assert_eq!(svc.stats.result().stats["cpu.tctl"].n, 1, "the bridge was asked once");
     }
 
     #[tokio::test]

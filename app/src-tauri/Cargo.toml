@@ -1,6 +1,6 @@
 [package]
 name = "curve-bench-app"
-version = "0.2.0-preview"
+version = "0.3.0-preview"
 description = "Curve Bench desktop app (Tauri 2 shell + React UI)"
 edition.workspace = true
 license.workspace = true

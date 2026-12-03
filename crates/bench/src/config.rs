@@ -13,13 +13,43 @@ pub struct ToolPaths {
     pub corecycler_dir: Option<PathBuf>,
     /// Full path to `Cinebench.exe` of Cinebench R23.
     pub cinebench_r23_exe: Option<PathBuf>,
+    /// Linux: look for the stress recipes' tools (`stress-ng`, mprime) and report each one found or missing when the shipped
+    /// recipes are installed. Off by default (tests, Windows); `from_env` turns it on for Linux.
+    pub probe_linux_tools: bool,
+    /// Linux: `stress-ng` executable. `CB_STRESS_NG`, else the first `stress-ng` on PATH.
+    pub stress_ng: Option<PathBuf>,
+    /// Linux: folder holding Prime95's `mprime` (optional, `CB_MPRIME_DIR`).
+    pub mprime_dir: Option<PathBuf>,
+}
+
+/// First executable file called `name` in `path` (a PATH-style string).
+pub fn find_in_path(name: &str, path: &std::ffi::OsStr) -> Option<PathBuf> {
+    std::env::split_paths(path).map(|d| d.join(name)).find(|p| is_executable(p))
+}
+
+#[cfg(unix)]
+fn is_executable(p: &std::path::Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    p.metadata().map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false)
+}
+#[cfg(not(unix))]
+fn is_executable(p: &std::path::Path) -> bool {
+    p.is_file()
 }
 
 impl ToolPaths {
-    /// `CB_CORECYCLER_DIR` and `CB_CINEBENCH_R23_EXE` environment variables (the installer or the agent can set them).
+    /// `CB_CORECYCLER_DIR` and `CB_CINEBENCH_R23_EXE` environment variables (the installer or the agent can set them); on Linux also
+    /// `CB_STRESS_NG` / `CB_MPRIME_DIR` and a PATH search for `stress-ng`.
     pub fn from_env() -> Self {
         let get = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-        ToolPaths { corecycler_dir: get("CB_CORECYCLER_DIR"), cinebench_r23_exe: get("CB_CINEBENCH_R23_EXE") }
+        let linux = cfg!(target_os = "linux");
+        ToolPaths {
+            corecycler_dir: get("CB_CORECYCLER_DIR"),
+            cinebench_r23_exe: get("CB_CINEBENCH_R23_EXE"),
+            probe_linux_tools: linux,
+            stress_ng: if linux { get("CB_STRESS_NG").or_else(|| std::env::var_os("PATH").and_then(|p| find_in_path("stress-ng", &p))) } else { None },
+            mprime_dir: if linux { get("CB_MPRIME_DIR") } else { None },
+        }
     }
 }
 

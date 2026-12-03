@@ -540,7 +540,11 @@ mod tests {
         let g = resolve_glob(Path::new("C:/tools/Core[1]"), "logs/CoreCycler_*.log");
         assert!(g.ends_with("/logs/CoreCycler_*.log"));
         assert!(g.contains("Core[[]1[]]"), "metacharacters in the cwd are escaped: {g}");
+        // An absolute pattern is used as-is; what counts as absolute is the host OS's rule.
+        #[cfg(windows)]
         assert_eq!(resolve_glob(Path::new("C:/x"), "C:/abs/*.log"), "C:/abs/*.log");
+        #[cfg(unix)]
+        assert_eq!(resolve_glob(Path::new("/x"), "/abs/*.log"), "/abs/*.log");
         assert_eq!(decode_line("\u{feff}CB 1\r\n".as_bytes()), "CB 1");
     }
 }

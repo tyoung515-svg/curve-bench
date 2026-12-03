@@ -195,6 +195,26 @@ fn real_bench(opts: &RunOptions, events: Arc<dyn EventSource>) -> Arc<dyn BenchR
     Arc::new(CbBench::for_this_machine(&setup, events, spawner))
 }
 
+/// Linux events: machine checks and unclean shutdowns from the systemd journal, or `Unavailable::broken` saying why not.
+#[cfg(target_os = "linux")]
+fn linux_events(ledger: Option<Arc<CbLedger>>) -> Arc<dyn EventSource> {
+    use crate::events_linux::{Journalctl, LinuxEventSource};
+    if let Err(e) = LinuxEventSource::probe(&Journalctl) {
+        log_error!("events: the journal cannot be read: {e}");
+        return Arc::new(Unavailable::broken(format!("the Linux event source reads the systemd journal and it cannot be read: {e}")));
+    }
+    LinuxEventSource::log_alternatives();
+    // logical CPU -> the bench's core index, so a machine check on a thread names the physical core to look at
+    let core_of_cpu: cb_events::journal::CoreOfCpu = match cb_bench::Topology::detect() {
+        Ok(t) => Arc::new(move |cpu| t.cores.iter().position(|c| c.contains(&(cpu as usize))).map(|i| i as u32)),
+        Err(e) => {
+            log_warn!("events: cannot detect the CPU topology, machine checks will name the logical CPU only: {e}");
+            Arc::new(|_| None)
+        }
+    };
+    Arc::new(LinuxEventSource::new(Arc::new(Journalctl), core_of_cpu, ledger))
+}
+
 /// The backends for a real run. Each one that cannot start says why through `Unavailable::broken`; none falls back to fixtures.
 fn real_backends(opts: &RunOptions) -> Backends {
     let ledger = match CbLedger::open(&opts.data_dir.ledger_db()) {
@@ -217,8 +237,10 @@ fn real_backends(opts: &RunOptions) -> Backends {
 
     #[cfg(windows)]
     let events: Arc<dyn EventSource> = Arc::new(crate::events_real::CbEventSource::new(crate::events_real::windows_log_factory(), ledger.clone()));
-    #[cfg(not(windows))]
-    let events: Arc<dyn EventSource> = Arc::new(Unavailable::broken("the event source is Windows only (no Linux event source exists yet)"));
+    #[cfg(target_os = "linux")]
+    let events: Arc<dyn EventSource> = linux_events(ledger.clone());
+    #[cfg(not(any(windows, target_os = "linux")))]
+    let events: Arc<dyn EventSource> = Arc::new(Unavailable::broken("there is no event source for this OS (Windows event log and the Linux journal are supported)"));
 
     let bench: Arc<dyn BenchRunner> = if opts.fake_bench {
         Arc::new(fakes::FakeBenchRunner::new(Some(Duration::from_secs(opts.fake_run_secs))))
@@ -226,8 +248,13 @@ fn real_backends(opts: &RunOptions) -> Backends {
         real_bench(opts, events.clone())
     };
 
+    // Linux reads sensors straight from sysfs (crate::linux_bridge); Windows swaps in the cb-bridge process in build_backends.
+    #[cfg(target_os = "linux")]
+    let bridge: Arc<dyn crate::backends::HwBridge> = Arc::new(crate::linux_bridge::LinuxBridge::new());
+    #[cfg(not(target_os = "linux"))]
+    let bridge: Arc<dyn crate::backends::HwBridge> = Arc::new(NoBridge);
     Backends {
-        bridge: Arc::new(NoBridge),
+        bridge,
         bios: Arc::new(CbBiosReader::for_this_machine(opts.layouts_dir.as_deref(), nvram_source(opts))),
         events,
         ledger: ledger_backend,
@@ -241,17 +268,33 @@ pub fn build_backends(opts: &RunOptions) -> Backends {
     } else {
         real_backends(opts)
     };
-    // The bridge: real supervised process when we are on Windows or one was asked for explicitly; in plain fake mode the in-process fake stays.
-    let want_real_bridge = opts.bridge_exe.is_some() || (!opts.fake && cfg!(windows));
-    if want_real_bridge {
-        let exe = opts.bridge_exe.clone().unwrap_or_else(default_bridge_exe);
+    // The bridge. Windows (real mode): the native in-process bridge over PawnIO (win_bridge), plus the C# cb-bridge as an
+    // optional plug-in that only fills sensor gaps (merged_bridge) when it is installed next to benchd or named with
+    // --bridge-exe. CB_NATIVE_BRIDGE=0 goes back to cb-bridge alone. Elsewhere: cb-bridge only when asked for explicitly.
+    let plugin_exe = opts.bridge_exe.clone().or_else(|| (cfg!(windows) && !opts.fake).then(default_bridge_exe).filter(|p| p.exists()));
+    let plugin: Option<Arc<dyn crate::backends::HwBridge>> = plugin_exe.map(|exe| {
         let mut cfg = crate::bridge::BridgeConfig::new(exe);
         cfg.args = opts.bridge_args.clone();
         if let Some(ms) = opts.bridge_request_timeout_ms {
             cfg.request_timeout = Duration::from_millis(ms);
             cfg.startup_timeout = Duration::from_millis(ms.max(1000));
         }
-        b.bridge = Arc::new(crate::bridge::BridgeClient::new(cfg));
+        Arc::new(crate::bridge::BridgeClient::new(cfg)) as Arc<dyn crate::backends::HwBridge>
+    });
+    #[cfg(windows)]
+    {
+        let native_ok = !opts.fake && std::env::var("CB_NATIVE_BRIDGE").map(|v| v != "0").unwrap_or(true);
+        if native_ok {
+            let native: Arc<dyn crate::backends::HwBridge> = Arc::new(crate::win_bridge::WinBridge::new());
+            b.bridge = match plugin {
+                Some(p) => Arc::new(crate::merged_bridge::MergedBridge::new(native, p)),
+                None => native,
+            };
+            return b;
+        }
+    }
+    if let Some(p) = plugin {
+        b.bridge = p;
     }
     b
 }
@@ -322,11 +365,12 @@ pub async fn run_daemon(opts: RunOptions, shutdown: impl Future<Output = ()>) ->
         }
         #[cfg(unix)]
         Endpoint::Unix(path) => {
+            let listener = crate::transport::bind_unix(path).map_err(|e| format!("cannot create the socket {}: {e}", path.display()))?;
             if opts.print_ready {
                 println!("LISTENING {}", path.display());
             }
             tokio::select! {
-                r = crate::transport::serve_unix(daemon.clone(), path) => r.map_err(|e| format!("socket server stopped: {e}")),
+                r = crate::transport::serve_unix(daemon.clone(), listener) => r.map_err(|e| format!("socket server stopped: {e}")),
                 _ = shutdown => Ok(()),
             }
         }

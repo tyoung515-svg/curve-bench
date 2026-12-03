@@ -350,7 +350,7 @@ async fn hwinfo_that_is_off_or_stale_is_grey_or_amber_and_never_red() {
     r.bridge.set_hwinfo("off", Some(false), false);
     let c = status_of(&r.ok("status.get", json!({"refresh": true})).await);
     assert_eq!(comp(&c, "hwinfo").state, ComponentState::Off);
-    assert!(comp(&c, "hwinfo").detail.contains("per-core VID needs HWiNFO with shared memory"));
+    assert!(comp(&c, "hwinfo").detail.contains("memory timings and DIMM rails need HWiNFO with shared memory"));
     // the map is there but not updating
     r.bridge.set_hwinfo("stale", Some(true), true);
     let c = status_of(&r.ok("status.get", json!({"refresh": true})).await);

@@ -85,8 +85,21 @@ fn unknown_text(gap: &ReportGap) -> String {
     }
 }
 
+/// The bridge said it is benchd's in-process Linux bridge (its `status` names the ryzen_smu driver). Lamp texts follow the
+/// report, not the OS benchd was built for, so the Windows wording and its tests stay as they are.
+fn linux_bridge(i: &StatusInputs) -> bool {
+    matches!(&i.report, Ok(r) if r.driver.as_deref() == Some("ryzen_smu"))
+}
+
 fn bridge(i: &StatusInputs) -> StatusComponent {
     let b = &i.bridge;
+    let name = if linux_bridge(i) {
+        "The Linux sensor bridge (inside benchd)"
+    } else if matches!(&i.report, Ok(r) if matches!(r.driver.as_deref(), Some("pawnio-native" | "pawnio-intel"))) {
+        "The native Windows bridge (inside benchd)"
+    } else {
+        "cb-bridge"
+    };
     if no_bridge(i) {
         return comp(status_id::BRIDGE, L_BRIDGE, ComponentState::Off, "No hardware bridge on this OS (it is Windows only).", true);
     }
@@ -100,8 +113,8 @@ fn bridge(i: &StatusInputs) -> StatusComponent {
             (Some(ago), Some(at)) if ago < RESTARTED_WARN_FOR => {
                 comp(status_id::BRIDGE, L_BRIDGE, ComponentState::Warn, format!("cb-bridge exited and was restarted at {at}. Sensor and tune reads continue."), false)
             }
-            (Some(_), Some(at)) => comp(status_id::BRIDGE, L_BRIDGE, ComponentState::Ok, format!("cb-bridge is running (it was restarted at {at})."), false),
-            _ => comp(status_id::BRIDGE, L_BRIDGE, ComponentState::Ok, "cb-bridge is running.", false),
+            (Some(_), Some(at)) => comp(status_id::BRIDGE, L_BRIDGE, ComponentState::Ok, format!("{name} is running (it was restarted at {at})."), false),
+            _ => comp(status_id::BRIDGE, L_BRIDGE, ComponentState::Ok, format!("{name} is running."), false),
         };
     }
     let what = if b.ever_started { "cb-bridge is restarting." } else { "cb-bridge is starting." };
@@ -116,30 +129,35 @@ fn driver(i: &StatusInputs) -> StatusComponent {
         Ok(r) => r,
         Err(gap) => return comp(status_id::DRIVER, L_DRIVER, ComponentState::Off, unknown_text(gap), false),
     };
+    // The report names its driver: PawnIO (cb-bridge, Windows; also when an older bridge omits the field) or ryzen_smu (Linux).
+    let (label, name) = match r.driver.as_deref() {
+        Some("ryzen_smu") => ("SMU driver (ryzen_smu)", "The ryzen_smu kernel module"),
+        _ => (L_DRIVER, "PawnIO driver"),
+    };
     match r.pawnio.as_str() {
-        "ok" => comp(status_id::DRIVER, L_DRIVER, ComponentState::Ok, "PawnIO driver is loaded.", false),
+        "ok" => comp(status_id::DRIVER, label, ComponentState::Ok, format!("{name} is loaded."), false),
         "missing" => comp(
             status_id::DRIVER,
-            L_DRIVER,
+            label,
             ComponentState::Fail,
-            with_detail("PawnIO driver is not installed. SMU reads (Curve Optimizer, PBO limits) need it.", &r.pawnio_detail),
+            with_detail(&format!("{name} is not installed. SMU reads (Curve Optimizer, PBO limits) need it."), &r.pawnio_detail),
             false,
         ),
         "error" => comp(
             status_id::DRIVER,
-            L_DRIVER,
+            label,
             ComponentState::Fail,
-            with_detail("PawnIO driver could not be used. SMU reads (Curve Optimizer, PBO limits) need it.", &r.pawnio_detail),
+            with_detail(&format!("{name} could not be used. SMU reads (Curve Optimizer, PBO limits) need it."), &r.pawnio_detail),
             false,
         ),
-        other => comp(status_id::DRIVER, L_DRIVER, ComponentState::Off, format!("Unknown: the bridge reported the PawnIO state {other:?}."), false),
+        other => comp(status_id::DRIVER, label, ComponentState::Off, format!("Unknown: the bridge reported the SMU driver state {other:?}."), false),
     }
 }
 
 /// HWiNFO is optional: `off` (grey) whenever it is simply not sharing. It is `warn` only when sharing STOPPED (it was live in this
 /// bridge's lifetime, or its mapping is there but dead): that is the free version's 12 hour stop, and someone may want to act.
 fn hwinfo(i: &StatusInputs) -> StatusComponent {
-    const OFF_TEXT: &str = "Not sharing: per-core VID needs HWiNFO with shared memory.";
+    const OFF_TEXT: &str = "Not sharing: memory timings and DIMM rails need HWiNFO with shared memory.";
     if no_bridge(i) {
         return comp(status_id::HWINFO, L_HWINFO, ComponentState::Off, "HWiNFO is Windows only.", true);
     }
@@ -148,7 +166,9 @@ fn hwinfo(i: &StatusInputs) -> StatusComponent {
         Err(gap) => return comp(status_id::HWINFO, L_HWINFO, ComponentState::Off, unknown_text(gap), true),
     };
     match h.state.as_str() {
-        "ok" => comp(status_id::HWINFO, L_HWINFO, ComponentState::Ok, "Sharing live data. Per-core VID and effective clocks come from HWiNFO.", true),
+        "ok" => comp(status_id::HWINFO, L_HWINFO, ComponentState::Ok, "Sharing live data: memory timings and DIMM rails, and per-core VID where the helper cannot read it from the CPU.", true),
+        // benchd's Linux bridge: HWiNFO does not exist there.
+        "n/a" => comp(status_id::HWINFO, L_HWINFO, ComponentState::Off, "HWiNFO is Windows only.", true),
         "stale" => {
             let when = h.poll_age_s.map(ago_bucket).map_or(String::new(), |a| format!(" for {a}"));
             comp(
@@ -188,6 +208,13 @@ fn events(i: &StatusInputs) -> StatusComponent {
             L_EVENTS,
             ComponentState::Fail,
             format!("The event log watch did not start: {}. New events will not appear until benchd restarts.", why.trim().trim_end_matches('.')),
+            false,
+        ),
+        EventsHealth::Watching { error: None } if linux_bridge(i) => comp(
+            status_id::EVENTS,
+            L_EVENTS,
+            ComponentState::Ok,
+            "Watching the kernel journal for machine checks, GPU driver (Xid) errors and unclean shutdowns.",
             false,
         ),
         EventsHealth::Watching { error: None } => comp(status_id::EVENTS, L_EVENTS, ComponentState::Ok, "Watching the Windows event log for WHEA and Kernel-Power events.", false),
@@ -245,6 +272,9 @@ fn join_and(items: &[&str]) -> String {
 }
 
 fn smu(i: &StatusInputs) -> StatusComponent {
+    if matches!(&i.report, Ok(r) if r.driver.as_deref() == Some("pawnio-intel")) {
+        return comp(status_id::SMU, L_SMU, ComponentState::Off, "Intel CPU: there is no AMD SMU, so Curve Optimizer, PBO and Curve Shaper do not apply.", true);
+    }
     if no_bridge(i) {
         return comp(status_id::SMU, L_SMU, ComponentState::Off, "SMU access is Windows only.", true);
     }
@@ -278,7 +308,10 @@ fn smu(i: &StatusInputs) -> StatusComponent {
             status_id::SMU,
             L_SMU,
             ComponentState::Fail,
-            format!("No SMU access: the SMU answered none of the CO, PBO limits or Curve Shaper reads (SMU {ver}). The PawnIO driver or the helper's rights are the usual cause."),
+            format!(
+                "No SMU access: the SMU answered none of the CO, PBO limits or Curve Shaper reads (SMU {ver}). {} or the helper's rights are the usual cause.",
+                if linux_bridge(i) { "The ryzen_smu module (benchd must run as root)" } else { "The PawnIO driver" }
+            ),
             false,
         )
     } else {
@@ -354,7 +387,7 @@ mod tests {
         HwinfoShmReport { state: state.into(), poll_age_s: age, running, was_ok, reason: None }
     }
     fn report(pawnio: &str, h: HwinfoShmReport) -> BridgeStatusReport {
-        BridgeStatusReport { pawnio: pawnio.into(), pawnio_detail: None, hwinfo: h }
+        BridgeStatusReport { pawnio: pawnio.into(), pawnio_detail: None, hwinfo: h, driver: None }
     }
     fn caps(co: bool, pbo: bool, sh: bool) -> Caps {
         Caps { co_read: co, pbo_read: pbo, shaper_read: sh, ..Caps::default() }
@@ -439,7 +472,7 @@ mod tests {
         let mut i = owner();
         assert_eq!(state(&i, "driver"), ComponentState::Ok);
         for (p, detail) in [("missing", None), ("error", Some("process is not elevated"))] {
-            i.report = Ok(BridgeStatusReport { pawnio: p.into(), pawnio_detail: detail.map(String::from), hwinfo: hw("off", None, None, false) });
+            i.report = Ok(BridgeStatusReport { pawnio: p.into(), pawnio_detail: detail.map(String::from), hwinfo: hw("off", None, None, false), driver: None });
             let d = get(&compute(&i), "driver").clone();
             assert_eq!(d.state, ComponentState::Fail, "{p}");
             assert!(d.detail.contains("PawnIO") && d.detail.contains("SMU reads"), "{}", d.detail);
@@ -459,6 +492,28 @@ mod tests {
     }
 
     #[test]
+    fn linux_bridge_names_ryzen_smu_and_hides_hwinfo() {
+        let mut i = owner();
+        let linux = |p: &str, detail: Option<&str>| {
+            let mut r = report(p, hw("n/a", None, None, false));
+            r.driver = Some("ryzen_smu".into());
+            r.pawnio_detail = detail.map(String::from);
+            r
+        };
+        i.report = Ok(linux("ok", None));
+        let c = compute(&i);
+        assert_eq!(get(&c, "driver").state, ComponentState::Ok);
+        assert_eq!(get(&c, "driver").label, "SMU driver (ryzen_smu)");
+        assert!(get(&c, "driver").detail.contains("ryzen_smu") && !get(&c, "driver").detail.contains("PawnIO"));
+        assert_eq!(get(&c, "hwinfo").state, ComponentState::Off);
+        assert_eq!(get(&c, "hwinfo").detail, "HWiNFO is Windows only.");
+        i.report = Ok(linux("error", Some("benchd is not running as root")));
+        let d = get(&compute(&i), "driver").clone();
+        assert_eq!(d.state, ComponentState::Fail);
+        assert!(d.detail.contains("ryzen_smu") && d.detail.contains("not running as root"), "{}", d.detail);
+    }
+
+    #[test]
     fn hwinfo_ok_stale_stopped_and_off() {
         let mut i = owner();
         let c = compute(&i);
@@ -475,7 +530,7 @@ mod tests {
         let c = compute(&i);
         let h = get(&c, "hwinfo");
         assert_eq!(h.state, ComponentState::Off);
-        assert!(h.detail.contains("per-core VID needs HWiNFO with shared memory"), "{}", h.detail);
+        assert!(h.detail.contains("memory timings and DIMM rails need HWiNFO with shared memory"), "{}", h.detail);
         // closed by the user after it had shared: still grey (nothing is wrong, HWiNFO is just not there)
         i.report = Ok(report("ok", hw("off", None, Some(false), true)));
         assert_eq!(state(&i, "hwinfo"), ComponentState::Off);

@@ -1,6 +1,6 @@
 [package]
 name = "cb-bios"
-version = "0.2.0-preview"
+version = "0.3.0-preview"
 edition.workspace = true
 license.workspace = true
 description = "Curve Bench BIOS reader: IFR layouts and NVRAM settings decode (read-only)"

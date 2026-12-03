@@ -28,10 +28,14 @@ Restart=on-failure
 RestartSec=5
 
 # Hardening that does not get in the way of read-only SMU / efivarfs / hwmon access.
+# External bench tools (recipes) are started by benchd as the active desktop user, never root, but they inherit this unit's mount
+# namespace. So the home directories must stay visible and writable (tools read their own folder and write their logs there):
+# ProtectHome=no and ProtectSystem=full (read-only /usr, /boot, /etc) instead of ProtectHome=yes / ProtectSystem=strict.
+# benchd needs no network (AF_UNIX only) and no new privileges; tools inherit both limits. PrivateTmp is shared with the tool.
 NoNewPrivileges=yes
 PrivateTmp=yes
-ProtectHome=yes
-ProtectSystem=strict
+ProtectHome=no
+ProtectSystem=full
 ReadWritePaths=/var/lib/curve-bench /run/curve-bench
 ProtectControlGroups=yes
 RestrictAddressFamilies=AF_UNIX

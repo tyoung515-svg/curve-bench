@@ -111,7 +111,9 @@ function usePbo() {
 export function CpuTile({ ix }: { ix: Index }) {
   const hist = useStore((s) => s.tctlHist);
   const { pbo } = usePbo();
-  const tctl = ix["cpu.tctl"];
+  // AMD reports Tctl; Intel the package temperature (cpu.package.temp)
+  const tctl = ix["cpu.tctl"] ?? ix["cpu.package.temp"];
+  const tempLabel = ix["cpu.tctl"] ? "Tctl" : "Package";
   const pw = ix["cpu.package_power"];
   if (!tctl && !pw) return <Empty />;
   return (
@@ -124,9 +126,9 @@ export function CpuTile({ ix }: { ix: Index }) {
               <small> °C</small>
             </div>
             <div className="k" style={{ marginTop: 4 }}>
-              Tctl
+              {tempLabel}
             </div>
-            <Mam id="cpu.tctl" d={1} />
+            <Mam id={ix["cpu.tctl"] ? "cpu.tctl" : "cpu.package.temp"} d={1} />
           </div>
         )}
         {pw && (

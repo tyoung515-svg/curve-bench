@@ -1,10 +1,11 @@
 <#
 .SYNOPSIS
-  Assemble the files the Tauri NSIS bundle ships next to the app: benchd.exe, cb-bridge\ and layouts\.
+  Assemble the files the Tauri NSIS bundle ships next to the app: benchd.exe, pawnio\, cb-bridge\ and layouts\.
 
 .DESCRIPTION
   Copies (never builds, never installs, never elevates):
     target\<Profile>\benchd.exe          -> <Out>\benchd.exe
+    packaging\pawnio-modules\*           -> <Out>\pawnio\
     <BridgeDir>\*  (no .pdb)             -> <Out>\cb-bridge\
     <RepoRoot>\layouts\*.json            -> <Out>\layouts\
   and writes <Out>\MANIFEST.txt with the SHA-256 of every staged file.
@@ -39,6 +40,9 @@ if ($layoutFiles.Count -eq 0) { throw "no BIOS layout files (*.json) in $Layouts
 if (Test-Path -LiteralPath $Out) { Remove-Item -LiteralPath $Out -Recurse -Force }
 New-Item -ItemType Directory -Path (Join-Path $Out 'cb-bridge') -Force | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $Out 'layouts') -Force | Out-Null
+New-Item -ItemType Directory -Path (Join-Path $Out 'pawnio') -Force | Out-Null
+$mods = Join-Path $RepoRoot 'packaging\pawnio-modules'
+Copy-Item (Join-Path $mods '*') (Join-Path $Out 'pawnio')
 Copy-Item -LiteralPath $benchd -Destination (Join-Path $Out 'benchd.exe')
 Get-ChildItem -LiteralPath $BridgeDir -File | Where-Object { $_.Extension -ne '.pdb' } |
   Copy-Item -Destination (Join-Path $Out 'cb-bridge')

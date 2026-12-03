@@ -34,7 +34,7 @@ namespace CurveBench.Bridge
 
     internal static class Program
     {
-        public const string Version = "0.2.0-preview";
+        public const string Version = "0.3.0-preview";
 
         private static TextWriter _out;
 

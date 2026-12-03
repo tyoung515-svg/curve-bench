@@ -2,7 +2,7 @@
 
 *A [Canopy Seed](https://canopyseeds.com) project.*
 
-An open monitor and bench tool for AMD Ryzen Zen 4 and Zen 5 processors on Windows.
+An open monitor and bench tool for AMD Ryzen Zen 4 and Zen 5 processors on Windows, with a first Linux build.
 
 ## What it does that other tools don't
 
@@ -20,11 +20,12 @@ HWiNFO, Ryzen Master, ZenTimings, CoreCycler and OCCT each cover part of tuning 
 
 ## Features
 
-- **Monitor:** live CPU, per-core, memory, GPU, drive and board sensors, with 10 minutes of history and graph panels.
+- **Monitor:** live CPU, per-core, memory, GPU, drive and board sensors, with 10 minutes of history and graph panels. Read by the helper itself through PawnIO; no HWiNFO or LibreHardwareMonitor needed (an optional plug-in adds fans and board sensors on boards without a built-in profile).
 - **BIOS readout:** the Curve Optimizer values, Curve Shaper and PBO limits your BIOS has saved, read from the BIOS settings store, next to the values the CPU is running right now. Differences are flagged.
 - **Core probe and core headroom:** every core alone under a spin, heavy (AVX2/FMA) or low-clock load; per-core VID margin, suggested next step, and a compare with the previous probe.
 - **Bench runner:** built-in per-core tests, overnight soaks (light, idle-transition, heavy with an approved external tool), plus recipes that run external tools such as CoreCycler or Cinebench R23 and read their results.
-- **Error watch:** reads Windows event-log records (WHEA machine-check errors, unexpected shutdowns), ties them to the test that was running, and guesses the load band they happened in.
+- **Error watch:** reads Windows event-log records (WHEA machine-check errors, unexpected shutdowns), or on Linux the kernel journal (machine checks, EDAC, NVIDIA Xid), ties them to the test that was running, and guesses the load band they happened in.
+- **LLM bench:** how fast this PC runs a language model (prefill and decode tok/s, watts, J per token, cost per 1M tokens at your electricity price), with a pinned built-in model or your own llama.cpp server. See `docs/LLM-BENCH.md`.
 - **Connection lamps:** one lamp each for the helper, the sensor bridge, the PawnIO driver, HWiNFO, the event log, the BIOS read and the SMU, with a plain reason for anything that is not green.
 - **GPU memory:** used, total and free VRAM per GPU, and which processes hold it.
 - **Memory tab (Preview):** the memory tuning loop, one change per boot: live clocks, timings, DIMM voltages and temperatures from HWiNFO, the next boot's BIOS settings, a check that the boot matches the plan, a memory-test window with the DIMM temperature peak, and a verdict. So far tested only against demo data and a copy of a real ledger, not yet on real hardware.
@@ -60,13 +61,13 @@ Safety limits apply whatever the mode. When live tuning arrives, changes last on
 
 ## Status
 
-Preview 0.2.0. No installer. Windows 11 only. What changed since 0.1.0 is in `CHANGELOG.md`.
+Preview 0.3.0. No installer. Windows 11, and a first Linux build from source. What changed is in `CHANGELOG.md`.
 
-Tested on one machine: Ryzen 9 9950X on an ASUS ROG STRIX X870-F GAMING WIFI, BIOS 1804 and 2604 mapped. Nothing else has been tried. Expect rough edges. Some 0.2 parts have only run against test fakes so far (the `low` probe's power-plan change, the soak keep-awake, freeze attribution after a real freeze); the changelog lists them. The **Memory** and **Ledger** tabs are Preview: they have run only against the demo helper, unit tests and a copy of a real ledger, not yet on real hardware.
+Developed on a Ryzen 9 9950X on an ASUS ROG STRIX X870-F GAMING WIFI (BIOS 1804 and 2604 mapped), on Windows 11 and CachyOS. The built-in hardware bridge has also run on a Ryzen 5 7500F (MSI B850M GAMING PLUS WIFI6E) and an Intel Core Ultra 7 258V, both on Windows. Expect rough edges. Some 0.2 parts have only run against test fakes so far (the `low` probe's power-plan change, the soak keep-awake, freeze attribution after a real freeze); the changelog lists them. The **Memory** and **Ledger** tabs are Preview: they have run only against the demo helper, unit tests and a copy of a real ledger, not yet on real hardware.
 
 ## Run the portable preview
 
-1. Install the PawnIO driver from <https://pawnio.eu> (needed to read the CPU and board sensors).
+1. Install the PawnIO driver from <https://pawnio.eu> (needed to read the CPU and board sensors). It is the only other program Curve Bench needs.
 2. Unzip the preview anywhere.
 3. Right-click `start-helper.cmd` and choose **Run as administrator**. Leave that window open. It is the helper that talks to the hardware.
 4. Run `Curve Bench.exe` (a normal, non-administrator window).
@@ -74,7 +75,11 @@ Tested on one machine: Ryzen 9 9950X on an ASUS ROG STRIX X870-F GAMING WIFI, BI
 
 Without PawnIO the app starts, but the helper cannot read the CPU, board or memory sensors; the PawnIO lamp turns red and says why.
 
-**HWiNFO (optional).** On Zen 5, per-core VID and per-thread effective clocks come from HWiNFO's shared memory (HWiNFO > Settings > Shared Memory Support). Without it the Core headroom tile cannot rank cores. The free HWiNFO switches sharing off after 12 hours; the HWiNFO lamp shows the steps to switch it back on. Curve Bench never changes HWiNFO itself.
+The helper reads the hardware itself through PawnIO, with the PawnIO modules in the `pawnio` folder: Curve Optimizer, PBO scalar, temperatures, power, effective clocks, memory clocks, DIMM and drive temperatures, NVIDIA and Intel Arc GPUs, and on Ryzen 9000 per-core VID.
+
+**The `cb-bridge` folder (optional plug-in).** On boards without a built-in sensor profile (so far only the MSI B850M GAMING PLUS WIFI6E has one), fans, the pump, motherboard temperature and Vcore come from this plug-in (LibreHardwareMonitor, .NET Framework 4.8, which Windows 10 and 11 include). It only adds what the helper does not read itself. To run without it, delete the folder.
+
+**HWiNFO (optional).** With the plug-in and HWiNFO's shared memory on (HWiNFO > Settings > Shared Memory Support), the Memory tab gets memory timings, DIMM voltages and PMIC readings, and CPUs the helper cannot read per-core VID from get it from HWiNFO. The free HWiNFO switches sharing off after 12 hours; the HWiNFO lamp shows the steps to switch it back on. Curve Bench never changes HWiNFO itself.
 
 ## Not working yet
 
@@ -82,7 +87,7 @@ Without PawnIO the app starts, but the helper cannot read the CPU, board or memo
 - **Fan control.** Fans are shown, not controlled.
 - **Live tuning.** No writes to the SMU or the BIOS.
 - **Installer and service.** There is an installer script, but it is not part of this preview.
-- **Linux.** Only partly written, never run.
+- **Linux.** A first build: CO and PBO scalar through the `ryzen_smu` kernel module, sensors from sysfs (`nct6775` for fans and Vcore), events from the kernel journal. Tested on one CachyOS PC. The SMU does not give the Curve Shaper there yet (the BIOS readout still does).
 
 ## Safety
 
@@ -94,7 +99,7 @@ Without PawnIO the app starts, but the helper cannot read the CPU, board or memo
 
 ## Build from source
 
-You need Rust (stable, MSVC toolchain), Node.js 22 or newer, and Windows 11 (the C# bridge is built with the .NET Framework compiler that ships with Windows, so there is no SDK or NuGet step).
+You need Rust (stable, MSVC toolchain), Node.js 22 or newer, and Windows 11. The optional C# plug-in is built with the .NET Framework compiler that ships with Windows, so there is no SDK or NuGet step.
 
 ```
 cargo build --release -p benchd
@@ -103,7 +108,19 @@ npm --prefix app run tauri -- build --no-bundle
 powershell -File bridge/build.ps1
 ```
 
-`packaging/portable/make-portable.ps1` builds the portable zip (`dist/`). `packaging/stage.ps1` shows how the helper, the bridge and the BIOS layouts are laid out next to each other. `docs/CONTRACTS.md` describes how the app, the helper, the bridge and the readers talk to each other.
+### Linux
+
+The same Rust code builds on Linux (tested on CachyOS). You need Rust, Node.js 22 or newer, the system libraries Tauri 2 needs on Linux (WebKitGTK 4.1 and friends, see the Tauri prerequisites), and for Curve Optimizer and the PM table the `ryzen_smu` kernel module; fans and Vcore come from `nct6775` on boards that use a Nuvoton chip.
+
+```
+cargo build --release -p benchd
+npm --prefix app ci
+npm --prefix app run tauri -- build --no-bundle
+```
+
+benchd runs as root and listens on a unix socket; the app runs as you and finds it through `CB_PIPE`. `packaging/linux/dev-session.sh` shows the steps (start benchd as root with `--socket`, hand the socket to your group, start the app). A systemd unit is in `packaging/linux/` but has not been tested yet.
+
+`packaging/portable/make-portable.ps1` builds the portable zip (`dist/`; `-NoPlugin` leaves out `cb-bridge`). `packaging/stage.ps1` shows how the helper, the bridge and the BIOS layouts are laid out next to each other. `docs/CONTRACTS.md` describes how the app, the helper, the bridge and the readers talk to each other.
 
 ### Tests
 

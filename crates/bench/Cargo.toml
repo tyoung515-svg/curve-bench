@@ -1,6 +1,6 @@
 [package]
 name = "cb-bench"
-version = "0.2.0-preview"
+version = "0.3.0-preview"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "Curve Bench bench runner: built-in load tests and external tool recipes (called by benchd)"

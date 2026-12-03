@@ -6,3 +6,6 @@ dist/
 .vs/
 bin/
 obj/
+
+# Vendored PawnIO module blobs (a global *.bin ignore would drop them)
+!packaging/pawnio-modules/*.bin

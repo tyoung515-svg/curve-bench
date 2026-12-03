@@ -54,7 +54,7 @@ export const SAME_CLOCK_MHZ = 100;
 /** Usage of the core's LESS busy thread from which its clock gap is judged. */
 export const STRETCH_USAGE_PCT = 95;
 /** The sentence the UI shows when the probe has no per-core VID. */
-export const VID_MISSING_TEXT = "VID not available (start HWiNFO with shared memory for per-core VID)";
+export const VID_MISSING_TEXT = "VID not available (per-core VID comes from the SMU on supported CPUs, otherwise from HWiNFO with shared memory on)";
 export const MIN_PEERS = 3;
 export const MAX_REASONS = 3;
 
